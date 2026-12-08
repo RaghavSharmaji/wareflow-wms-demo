@@ -1,10 +1,10 @@
 # WareFlow Known Limitations and Deferred Work
 
-This list reflects the current repository source and the verification run on 2026-11-27. A missing feature is not represented as a completed workflow.
+This list reflects the current repository source and the most recent verification. A feature that has not completed its stated database checks is not represented as launch-ready.
 
 ## Verification limitations
 
-- No live database connection was made during the readiness run. Although the MongoDB executables are installed, no process/listener was running on the dedicated test port; service inspection was blocked by Windows permissions. The user must start a disposable local replica set in accordance with the setup guide before live transaction tests.
+- The account invitation, email verification, and password recovery routes have not yet been exercised against a disposable MongoDB replica set. Mocked API tests and frontend builds do not establish persisted one-time-token behavior.
 - Membership and legacy ticket transaction integration suites are opt-in and were skipped in the current run. There is no replica-set integration suite for modern procurement or outbound workflows. Mock tests cannot establish transaction commit/rollback, duplicate-key races, session propagation, or final database balance consistency.
 - The requested 100-unit receiving through delivery scenario was not executed. The displayed balance and ledger have not been cross-checked against real database state.
 - Frontend lint exits successfully but emits warnings about effects, hook dependencies, and an empty destructuring pattern. The frontend has no automated test script.
@@ -16,7 +16,7 @@ This list reflects the current repository source and the verification run on 202
 - Stock transfers: no dedicated modern transfer route/service workflow was identified; do not demonstrate it as implemented.
 - Customer returns: no returns route/model/workflow was identified.
 - Subscription plans, billing and payments: not implemented as a usable SaaS billing workflow.
-- Email invitations: membership creation operates on existing active accounts; no invitation delivery flow is present.
+- Email account flows now have local Mailpit-backed invitations, verification, and password recovery. They are not yet verified against a disposable replica set; SES delivery is not configured.
 - Support tickets and advanced analytics: not verified as working product modules.
 - Report export: do not promise a downloadable/export workflow unless one is added and tested; the current reports are API-backed views. The Super Admin Global Reports navigation now explicitly says detailed platform-wide report exports are unavailable; its Overview remains the platform metrics page.
 - Cycle count and reconciliation: no complete verified end-to-end workflow was established in this readiness pass.

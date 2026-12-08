@@ -10,15 +10,41 @@ function AuthPage({ onAuthenticated, onNavigateCompanyRegistration }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [emailAction, setEmailAction] = useState('');
   const isSignup = mode === 'signup';
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setLoading(true);
     setError('');
+    setNotice('');
     try {
       const { data } = await api.post(`/auth/${isSignup ? 'register' : 'login'}`, form);
-      onAuthenticated(data);
+      if (data.verificationRequired) {
+        setMode('login');
+        setForm((current) => ({ ...current, password: '' }));
+        setNotice(data.message || 'Check your email for a verification link before signing in.');
+      } else {
+        onAuthenticated(data);
+      }
+    } catch (requestError) {
+      setError(getApiError(requestError));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const requestEmailAction = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      const path = emailAction === 'reset' ? '/auth/password-reset/request' : '/auth/verification/request';
+      const { data } = await api.post(path, { email: form.email });
+      setNotice(data.message);
+      setEmailAction('');
     } catch (requestError) {
       setError(getApiError(requestError));
     } finally {
@@ -90,6 +116,19 @@ function AuthPage({ onAuthenticated, onNavigateCompanyRegistration }) {
             </button>
           </div>
 
+          {emailAction ? (
+            <form onSubmit={requestEmailAction} className="auth-form">
+              <label>
+                Email address
+                <input type="email" autoComplete="email" required value={form.email}
+                  onChange={(event) => setForm({ ...form, email: event.target.value })} />
+              </label>
+              <p className="auth-intro">If an eligible account uses this address, instructions will arrive shortly.</p>
+              {error && <div className="auth-error" role="alert">{error}</div>}
+              <button className="auth-submit" type="submit" disabled={loading}>{loading ? 'Please wait…' : 'Send instructions'}<ArrowRight size={16} /></button>
+              <p className="auth-footer"><button type="button" onClick={() => { setEmailAction(''); setError(''); }}>Back to sign in</button></p>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="auth-form">
             {isSignup && (
               <label>
@@ -143,13 +182,15 @@ function AuthPage({ onAuthenticated, onNavigateCompanyRegistration }) {
                 {error}
               </div>
             )}
+            {notice && <div className="auth-success" role="status">{notice}</div>}
             <button className="auth-submit" type="submit" disabled={loading}>
               {loading ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
               <ArrowRight size={16} />
             </button>
           </form>
+          )}
 
-          <p className="auth-footer">
+          {!emailAction && <p className="auth-footer">
             {isSignup ? 'Already have an account?' : 'New to WareFlow?'}{' '}
             <button
               type="button"
@@ -160,8 +201,15 @@ function AuthPage({ onAuthenticated, onNavigateCompanyRegistration }) {
             >
               {isSignup ? 'Log in' : 'Create an account'}
             </button>
-          </p>
-          {onNavigateCompanyRegistration && (
+          </p>}
+          {!emailAction && !isSignup && (
+            <p className="auth-footer">
+              <button type="button" onClick={() => setEmailAction('reset')}>Forgot password?</button>
+              {' · '}
+              <button type="button" onClick={() => setEmailAction('verify')}>Resend verification email</button>
+            </p>
+          )}
+          {!emailAction && onNavigateCompanyRegistration && (
             <p className="auth-footer auth-footer-company">
               Register a business?{' '}
               <button type="button" onClick={onNavigateCompanyRegistration}>

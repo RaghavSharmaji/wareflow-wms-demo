@@ -29,7 +29,8 @@ const UserSchema = new Schema({
   role: { type: String, enum: ['super_admin', 'superadmin', 'admin', 'staff'], default: 'staff', index: true },
   phone: { type: String, trim: true, default: '' },
   accountStatus: { type: String, enum: ['active', 'inactive', 'deleted'], default: 'active', index: true },
-  emailVerificationStatus: { type: String, enum: ['pending', 'verified'], default: 'pending' },
+  // Existing accounts predate verification; new signup routes explicitly set pending.
+  emailVerificationStatus: { type: String, enum: ['pending', 'verified'], default: 'verified' },
   lastLoginAt: { type: Date, default: null },
   deletedAt: { type: Date, default: null },
   mustChangePassword: { type: Boolean, default: false },

@@ -15,6 +15,7 @@
     "companies:migrate": "node scripts/migrateCompanies.js",
     "migration:freeze:inspect": "node scripts/recoverMigrationWriteFreeze.js",
     "migration:freeze:recover": "node scripts/recoverMigrationWriteFreeze.js",
+    "test:account-actions": "jest --runInBand test/accountActions.integration.test.js",
     "test": "jest --runInBand"
   },
   "author": "",

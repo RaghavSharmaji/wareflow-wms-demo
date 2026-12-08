@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Save, Shield, UserCheck, Users, Warehouse } from 'lucide-react';
+import { Save, Shield, UserCheck, Users, Warehouse, X } from 'lucide-react';
 import api, { getApiError } from '../api';
 import { KpiStatCard, PageHeader, StatusBadge } from '../components/ui';
 import './Team.css';
@@ -20,6 +20,7 @@ const emptyEmployeeForm = {
 
 export default function Team({ companyId, permissionCatalog = [] }) {
   const [members, setMembers] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState({});
@@ -40,13 +41,15 @@ export default function Team({ companyId, permissionCatalog = [] }) {
     setLoading(true);
     setError('');
     try {
-      const [membersResponse, warehousesResponse] = await Promise.all([
+      const [membersResponse, warehousesResponse, invitationsResponse] = await Promise.all([
         api.get(`/companies/${companyId}/members`),
         api.get('/warehouses'),
+        api.get(`/companies/${companyId}/invitations`),
       ]);
       const rows = membersResponse.data.data || [];
       setMembers(rows);
       setWarehouses(warehousesResponse.data.data || []);
+      setInvitations(invitationsResponse.data.data || []);
       setSelectedId((current) =>
         rows.some((member) => member.user?.id === current) ? current : ''
       );
@@ -122,19 +125,30 @@ export default function Team({ companyId, permissionCatalog = [] }) {
     setError('');
     setNotice('');
     try {
-      const { data } = await api.post(`/companies/${companyId}/members`, {
+      await api.post(`/companies/${companyId}/invitations`, {
         email,
         role: employeeForm.role,
         assignedWarehouseIds: employeeForm.assignedWarehouseIds,
         reason: employeeForm.reason.trim(),
       });
-      setMembers((current) => [data.data, ...current]);
       setEmployeeForm(emptyEmployeeForm);
-      setNotice(`${data.data.user?.name || email} was added to the company.`);
+      setNotice('If the address can receive WareFlow invitations, a one-time link will arrive shortly.');
+      await loadMembers();
     } catch (requestError) {
       setError(getApiError(requestError));
     } finally {
       setAddingEmployee(false);
+    }
+  };
+
+  const revokeInvitation = async (invitation) => {
+    try {
+      await api.delete(`/companies/${companyId}/invitations/${invitation.id}`);
+      setInvitations((current) => current.filter((row) => row.id !== invitation.id));
+      setNotice('Invitation revoked.');
+      setError('');
+    } catch (requestError) {
+      setError(getApiError(requestError));
     }
   };
 
@@ -201,11 +215,11 @@ export default function Team({ companyId, permissionCatalog = [] }) {
           <div className="team-add-heading">
             <div>
               <h3>
-                <UserCheck size={18} /> Add an employee
+                <UserCheck size={18} /> Invite an employee
               </h3>
               <p>
-                The person must already have an active WareFlow account. This does not send an email
-                invitation.
+                Send a one-use link that expires in 7 days. Membership access starts only after the
+                person accepts the invitation.
               </p>
             </div>
           </div>
@@ -286,9 +300,33 @@ export default function Team({ companyId, permissionCatalog = [] }) {
                   (!warehouses.length || !employeeForm.assignedWarehouseIds.length))
               }
             >
-              <Users size={16} /> {addingEmployee ? 'Adding…' : 'Add employee'}
+              <Users size={16} /> {addingEmployee ? 'Sending…' : 'Send invitation'}
             </button>
           </form>
+        </div>
+      )}
+
+      {canManageUsers && invitations.length > 0 && (
+        <div className="panel team-panel">
+          <div className="team-panel-head">
+            <h3><UserCheck size={18} /> Pending invitations</h3>
+            <p>{invitations.length} awaiting acceptance</p>
+          </div>
+          <div className="table-wrapper">
+            <table>
+              <thead><tr><th>EMAIL</th><th>ROLE</th><th>EXPIRES</th><th>ACTION</th></tr></thead>
+              <tbody>
+                {invitations.map((invitation) => (
+                  <tr key={invitation.id}>
+                    <td>{invitation.email}</td>
+                    <td><span className="wf-cat-pill">{invitation.role.replaceAll('_', ' ')}</span></td>
+                    <td>{new Date(invitation.expiresAt).toLocaleString()}</td>
+                    <td><button type="button" className="stock-action-btn" onClick={() => revokeInvitation(invitation)}><X size={14} /> Revoke</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

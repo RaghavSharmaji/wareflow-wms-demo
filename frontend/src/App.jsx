@@ -14,6 +14,7 @@ import api from "./api";
 import CompanyRegistration from "./pages/CompanyRegistration";
 import RegistrationStatus from "./pages/RegistrationStatus";
 import LegalDraft from "./pages/LegalDraft";
+import AccountActionPage from "./pages/AccountActionPage";
 import { ProductThumbnail, StatusBadge } from "./components/ui";
 import { BrandLogo } from "./components/BrandLogo";
 
@@ -555,6 +556,8 @@ function App() {
     );
   }
   if (browserPath === "/register/company") return <CompanyRegistration onNavigate={navigatePath} />;
+  if (["/verify-email", "/reset-password", "/accept-invitation"].includes(browserPath))
+    return <AccountActionPage path={browserPath} onNavigate={navigatePath} />;
   if (browserPath === "/legal/terms-draft")
     return <LegalDraft type="terms" onBack={() => navigatePath("/register/company")} />;
   if (browserPath === "/legal/privacy-draft")

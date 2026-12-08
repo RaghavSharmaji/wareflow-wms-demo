@@ -15,7 +15,7 @@ export default function PasswordChange({ session, onUpdated, onLogout }) {
     setError('');
     try {
       const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
-      onUpdated({ ...session, user: data.user });
+      onUpdated({ ...session, token: data.token, user: data.user });
     } catch (requestError) {
       setError(getApiError(requestError));
     } finally {

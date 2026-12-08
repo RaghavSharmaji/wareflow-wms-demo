@@ -13,11 +13,74 @@ const Location = require('../model/Location');
 const Item = require('../model/Item');
 const Supplier = require('../model/Supplier');
 const AuditLog = require('../model/AuditLog');
+const CompanyInvitation = require('../model/CompanyInvitation');
+const { sendActionEmail } = require('../services/emailDelivery');
+const { digestToken } = require('../services/accountActionTokens');
+const { issueAccountActionToken } = require('../services/accountActionTokens');
 const { isSuperAdminRole } = require('../middleware/roleCompatibility');
 const tenantContext = require('../middleware/tenantContext');
 const { KNOWN_PERMISSION_IDS, effectivePermissions } = require('../middleware/permissions');
 
 const router = express.Router();
+
+// Public acceptance is email-link gated. It creates a tenant membership only after
+// the invite token is checked and consumed in the same database transaction.
+router.post('/invitations/accept', asyncHandler(async (req, res) => {
+  const { token, name, password } = req.body || {};
+  if (typeof token !== 'string' || token.length < 32 || token.length > 128) throw requestError(400, 'This invitation is invalid or expired.', 'INVITATION_INVALID');
+  const tokenHash = digestToken(token);
+  const session = await mongoose.startSession();
+  let outcome;
+  let createdAccount = false;
+  try {
+    await session.withTransaction(async () => {
+      createdAccount = false;
+      const invite = await CompanyInvitation.findOneAndUpdate({
+        tokenHash, status: 'pending', expiresAt: { $gt: new Date() }
+      }, { $set: { status: 'accepted', acceptedAt: new Date() } }, { new: true, session });
+      if (!invite) throw requestError(400, 'This invitation is invalid or expired.', 'INVITATION_INVALID');
+      await lockMembershipWrites(session, invite.companyId);
+      await assertWarehousesInCompany(invite.companyId, (invite.assignedWarehouseIds || []).map(String), session);
+      let user = await User.findOne({ email: invite.email }).select('_id role accountStatus deletedAt').session(session);
+      if (user && (isSuperAdminRole(user.role) || user.accountStatus !== 'active' || user.deletedAt)) {
+        throw requestError(400, 'This invitation is invalid or expired.', 'INVITATION_INVALID');
+      }
+      if (!user) {
+        if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 80 ||
+          typeof password !== 'string' || password.length < 12 || password.length > 128 ||
+          !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+          throw requestError(400, 'Enter your name and a 12 to 128 character password with lowercase, uppercase, number, and symbol characters.');
+        }
+        [user] = await User.create([{
+          name: name.trim(), email: invite.email, password: await bcrypt.hash(password, 12),
+          role: 'staff', clearance: ['staff'], accountStatus: 'active', emailVerificationStatus: 'verified', status: 'on'
+        }], { session });
+        createdAccount = true;
+      }
+      const existing = await CompanyMembership.findOne({ companyId: invite.companyId, userId: user._id }).session(session).lean();
+      if (existing && existing.status !== 'inactive') throw requestError(409, 'This user already has a company membership. Ask the company administrator for help.');
+      if (existing) {
+        await CompanyMembership.updateOne({ _id: existing._id, status: 'inactive' }, {
+          $set: { role: invite.role, status: 'active', assignedWarehouseIds: invite.assignedWarehouseIds }, $inc: { revision: 1 }
+        }, { session });
+      } else {
+        await CompanyMembership.create([{
+          userId: user._id, companyId: invite.companyId, role: invite.role,
+          status: 'active', assignedWarehouseIds: invite.assignedWarehouseIds, revision: 0
+        }], { session });
+      }
+      if (!createdAccount) {
+        await User.updateOne({ _id: user._id }, { $set: { emailVerificationStatus: 'verified' }, $inc: { authVersion: 1 } }, { session });
+      }
+      await AuditLog.create([{
+        actor: invite.invitedBy, targetUser: user._id, companyId: invite.companyId,
+        action: 'company.invitation.accepted', details: { email: invite.email, role: invite.role, invitationId: String(invite._id) }
+      }], { session });
+      outcome = { email: invite.email, newAccount: createdAccount };
+    });
+  } finally { await session.endSession(); }
+  return res.json({ success: true, data: { email: outcome.email, newAccount: outcome.newAccount }, message: 'Invitation accepted. Sign in to open the company workspace.' });
+}));
 
 // Public registration is intentionally mounted before the authenticated company API.
 // Registration creates a pending tenant and a Company Admin membership, never operational access.
@@ -218,7 +281,7 @@ router.post('/register', asyncHandler(async (req, res) => {
         details: { reference, submittedStatus: 'pending', termsVersion: REGISTRATION_TERMS_VERSION, privacyVersion: REGISTRATION_PRIVACY_VERSION, emailVerificationStatus: 'pending' },
         createdAt: new Date()
       }], { session });
-      result = { reference, companyName: company.name, status: company.registration.status, submittedAt: company.registration.submittedAt };
+      result = { userId: String(user._id), email: user.email, reference, companyName: company.name, status: company.registration.status, submittedAt: company.registration.submittedAt };
     });
   } catch (error) {
     if (error?.code === 11000) throw registrationError(409, 'A registration already exists with one of the supplied unique details.', 'DUPLICATE_COMPANY_REGISTRATION');
@@ -226,7 +289,12 @@ router.post('/register', asyncHandler(async (req, res) => {
   } finally {
     await session.endSession();
   }
-  return res.status(201).json({ success: true, data: result, message: 'Company application submitted. Email verification is not configured and remains pending.' });
+  const verificationToken = await issueAccountActionToken({ userId: result.userId, purpose: 'email_verification' });
+  sendActionEmail({ to: result.email, purpose: 'email_verification', token: verificationToken })
+    .catch(() => console.warn('A local company verification email could not be delivered. Check Mailpit and the email configuration.'));
+  delete result.userId;
+  delete result.email;
+  return res.status(201).json({ success: true, data: result, verificationRequired: true, message: 'Company application submitted. Check your email for the verification link before signing in.' });
 }));
 
 router.use(auth);
@@ -377,6 +445,7 @@ function requireCompanyAdminContext(req, res, next) {
 }
 
 router.use('/:companyId/members', tenantContext(), requireCompanyAdminContext);
+router.use('/:companyId/invitations', tenantContext(), requireCompanyAdminContext);
 router.use('/:companyId/onboarding', tenantContext({ blockPending: true }), requireCompanyAdminContext);
 router.use('/:companyId/settings', tenantContext({ blockPending: true }), requireCompanyAdminContext);
 
@@ -626,6 +695,92 @@ router.post('/:companyId/members', asyncHandler(async (req, res, next) => {
     if (error.code === 11000) return res.status(409).json({ success: false, message: 'This user is already a member of the company.' });
     return next(error);
   }
+}));
+
+router.get('/:companyId/invitations', asyncHandler(async (req, res) => {
+  const { companyId } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(companyId)) throw requestError(400, 'Invalid company ID.');
+  const membership = await membershipFor(req.auth.id, companyId);
+  if (!membership || membership.role !== 'company_admin') throw requestError(403, 'Active Company Admin membership is required.', 'COMPANY_ADMIN_REQUIRED');
+  const rows = await CompanyInvitation.find({ companyId, status: 'pending', expiresAt: { $gt: new Date() } })
+    .select('_id email role assignedWarehouseIds invitedBy expiresAt createdAt')
+    .sort({ createdAt: -1 }).lean();
+  return res.json({ success: true, data: rows.map(row => ({
+    id: String(row._id), email: row.email, role: row.role,
+    assignedWarehouseIds: row.assignedWarehouseIds.map(String), expiresAt: row.expiresAt,
+    createdAt: row.createdAt, invitedBy: String(row.invitedBy)
+  })) });
+}));
+
+router.post('/:companyId/invitations', asyncHandler(async (req, res) => {
+  const { companyId } = req.params;
+  assertAllowedFields(req.body, ['email', 'role', 'assignedWarehouseIds', 'reason']);
+  const reason = validateReason(req.body?.reason);
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const role = req.body?.role || 'warehouse_staff';
+  if (!mongoose.Types.ObjectId.isValid(companyId) || !validator.isEmail(email) || !membershipRoles.includes(role)) {
+    throw requestError(400, 'A valid company, email, and permitted company role are required.');
+  }
+  const assignedWarehouseIds = validateWarehouseIds(req.body?.assignedWarehouseIds, { required: warehouseScopedMembershipRoles.includes(role) });
+  const session = await mongoose.startSession();
+  let invitation;
+  let companyName;
+  const rawToken = crypto.randomBytes(32).toString('base64url');
+  try {
+    await session.withTransaction(async () => {
+      await lockMembershipWrites(session, companyId);
+      await assertActiveCompanyAdmin(session, req.auth.id, companyId, req.tenant);
+      await assertWarehousesInCompany(companyId, assignedWarehouseIds, session);
+      const target = await User.findOne({ email }).select('_id role accountStatus deletedAt').session(session).lean();
+      if (target && (isSuperAdminRole(target.role) || target.accountStatus !== 'active' || target.deletedAt)) {
+        // Use the same outward response as other valid invitation submissions.
+        return;
+      }
+      if (target) {
+        const existing = await CompanyMembership.findOne({ companyId, userId: target._id }).session(session).lean();
+        if (existing && existing.status !== 'inactive') return;
+      }
+      const company = await Company.findById(companyId).select('name').session(session).lean();
+      if (!company) throw requestError(404, 'Company not found.');
+      companyName = company.name;
+      await CompanyInvitation.updateMany({ companyId, email, status: 'pending' }, { $set: { status: 'revoked', revokedAt: new Date() } }, { session });
+      [invitation] = await CompanyInvitation.create([{
+        companyId, email, tokenHash: digestToken(rawToken), role, assignedWarehouseIds,
+        invitedBy: req.auth.id, reason, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      }], { session });
+      await AuditLog.create([{
+        actor: req.auth.id, companyId, action: 'company.invitation.sent',
+        details: { email, role, assignedWarehouseIds, reason, invitationId: String(invitation._id) }
+      }], { session });
+    });
+  } finally { await session.endSession(); }
+  if (invitation) setImmediate(() => sendActionEmail({ to: email, purpose: 'invitation', token: rawToken, companyName })
+    .catch(() => console.warn('A local invitation email could not be delivered. Check Mailpit and the email configuration.')));
+  return res.status(202).json({
+    success: true,
+    message: 'If this address can receive WareFlow invitations, an invitation will arrive shortly.'
+  });
+}));
+
+router.delete('/:companyId/invitations/:invitationId', asyncHandler(async (req, res) => {
+  const { companyId, invitationId } = req.params;
+  if (![companyId, invitationId].every(mongoose.Types.ObjectId.isValid)) throw requestError(400, 'Invalid company or invitation ID.');
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await lockMembershipWrites(session, companyId);
+      await assertActiveCompanyAdmin(session, req.auth.id, companyId, req.tenant);
+      const invite = await CompanyInvitation.findOneAndUpdate({ _id: invitationId, companyId, status: 'pending' }, {
+        $set: { status: 'revoked', revokedAt: new Date() }
+      }, { new: true, session });
+      if (!invite) throw requestError(404, 'Pending invitation not found.');
+      await AuditLog.create([{
+        actor: req.auth.id, companyId, action: 'company.invitation.revoked',
+        details: { invitationId: String(invite._id), email: invite.email, role: invite.role }
+      }], { session });
+    });
+  } finally { await session.endSession(); }
+  return res.json({ success: true, message: 'Invitation revoked.' });
 }));
 router.get('/:companyId/members/:userId', asyncHandler(async (req, res) => {
   const { companyId, userId } = req.params;

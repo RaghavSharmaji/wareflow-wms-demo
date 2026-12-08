@@ -3,10 +3,13 @@ const mongoose = require('mongoose');
 const { createTestDb } = require('./helpers/writeFreezeTestDb');
 const { acquireMigrationWriteFreeze, releaseMigrationWriteFreeze } = require('../middleware/migrationWriteFreeze');
 
-jest.mock('../model/User', () => ({ create: jest.fn(), find: jest.fn(), findById: jest.fn(), findOne: jest.fn(), countDocuments: jest.fn() }));
+jest.mock('../model/User', () => ({ create: jest.fn(), find: jest.fn(), findById: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn(), updateOne: jest.fn(), countDocuments: jest.fn() }));
 jest.mock('../model/Company', () => ({ create: jest.fn(), find: jest.fn(), findById: jest.fn(), findOne: jest.fn(), findOneAndUpdate: jest.fn(), countDocuments: jest.fn(), updateOne: jest.fn(), exists: jest.fn(), collection: { indexes: jest.fn() } }));
 jest.mock('../model/CompanyMembership', () => ({ create: jest.fn(), find: jest.fn(), findOne: jest.fn(), updateOne: jest.fn(), countDocuments: jest.fn() }));
 jest.mock('../model/AuditLog', () => ({ create: jest.fn() }));
+jest.mock('../model/AccountActionToken', () => ({ create: jest.fn(), updateMany: jest.fn(), findOneAndUpdate: jest.fn() }));
+jest.mock('../model/AuthActionThrottle', () => ({ findOneAndUpdate: jest.fn() }));
+jest.mock('../services/emailDelivery', () => ({ sendActionEmail: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../model/Category', () => ({
   create: jest.fn(), find: jest.fn(), findById: jest.fn(), findByIdAndUpdate: jest.fn(), exists: jest.fn(), aggregate: jest.fn()
 }));
@@ -77,6 +80,8 @@ const User = require('../model/User');
 const Company = require('../model/Company');
 const CompanyMembership = require('../model/CompanyMembership');
 const AuditLog = require('../model/AuditLog');
+const AccountActionToken = require('../model/AccountActionToken');
+const AuthActionThrottle = require('../model/AuthActionThrottle');
 const Category = require('../model/Category');
 const Supplier = require('../model/Supplier');
 const Item = require('../model/Item');
@@ -130,6 +135,9 @@ beforeEach(() => {
   mongoose.connection.db = createTestDb();
   CompanyMembership.findOne.mockReset();
   CompanyMembership.find.mockReturnValue({ select: () => ({ lean: async () => [] }) });
+  AccountActionToken.create.mockResolvedValue([{}]);
+  AccountActionToken.updateMany.mockResolvedValue({ modifiedCount: 0 });
+  AuthActionThrottle.findOneAndUpdate.mockResolvedValue({ count: 1 });
 });
 
 describe('authentication and resource APIs', () => {
@@ -1260,11 +1268,9 @@ describe('authentication and resource APIs', () => {
     const response = await request(app).post('/api/auth/register').send({
       name: 'Warehouse Staff', email: 'STAFF@example.com', password: 'correct-horse-battery'
     });
-    expect(response.status).toBe(201);
-    expect(response.body.user.role).toBe('staff');
-    expect(response.body.user.email).toBe('staff@example.com');
-    expect(response.body.user.password).toBeUndefined();
-    expect(jwt.verify(response.body.token, process.env.SECRET_OR_KEY).id).toBe(staffId);
+    expect(response.status).toBe(202);
+    expect(response.body.verificationRequired).toBe(true);
+    expect(response.body.token).toBeUndefined();
     expect(User.create.mock.calls[0][0].password).not.toBe('correct-horse-battery');
   });
 
@@ -1273,8 +1279,7 @@ describe('authentication and resource APIs', () => {
     const response = await request(app).post('/api/auth/register').send({
       name: 'New Account', email: 'new@example.com', password: 'correct-horse-battery', role: 'superadmin', clearance: ['superadmin']
     });
-    expect(response.status).toBe(201);
-    expect(response.body.user.role).toBe('staff');
+    expect(response.status).toBe(202);
     expect(User.create.mock.calls[0][0].role).toBe('staff');
   });
 
@@ -1282,6 +1287,62 @@ describe('authentication and resource APIs', () => {
     const response = await request(app).post('/api/auth/register').send({ email: 'bad', password: 'short' });
     expect(response.status).toBe(400);
     expect(User.create).not.toHaveBeenCalled();
+  });
+
+  test('password recovery request gives the same public response for known and unknown emails', async () => {
+    AuthActionThrottle.findOneAndUpdate.mockResolvedValue({ count: 1 });
+    User.findOne.mockReturnValueOnce(queryFor({ _id: staffId, email: 'qa@example.test' })).mockReturnValueOnce(queryFor(null));
+    const known = await request(app).post('/api/auth/password-reset/request').send({ email: 'qa@example.test' });
+    const unknown = await request(app).post('/api/auth/password-reset/request').send({ email: 'nobody@example.test' });
+    expect(known.status).toBe(202);
+    expect(unknown.status).toBe(202);
+    expect(known.body).toEqual(unknown.body);
+  });
+
+  test('unverified accounts receive the same sign-in error as invalid credentials', async () => {
+    User.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue({
+      _id: staffId, name: 'Fictional User', email: 'qa@example.test', role: 'staff',
+      emailVerificationStatus: 'pending', password: await bcrypt.hash('correct-horse-battery', 4)
+    }) });
+    const response = await request(app).post('/api/auth/login').send({ email: 'qa@example.test', password: 'correct-horse-battery' });
+    expect(response.status).toBe(401);
+    expect(response.body.message).toBe('Invalid email or password');
+    expect(response.body.token).toBeUndefined();
+  });
+
+  test('email verification consumes its one-time token atomically', async () => {
+    const session = { withTransaction: jest.fn(async callback => callback()), endSession: jest.fn() };
+    const startSession = jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
+    AccountActionToken.findOneAndUpdate.mockResolvedValue({ userId: staffId });
+    User.findOneAndUpdate.mockResolvedValue({ _id: staffId });
+    Company.updateOne.mockResolvedValue({ matchedCount: 1 });
+    AuditLog.create.mockResolvedValue([{}]);
+    try {
+      const response = await request(app).post('/api/auth/verification/complete').send({ token: 'a'.repeat(43) });
+      expect(response.status).toBe(200);
+      expect(AccountActionToken.findOneAndUpdate.mock.calls[0][0]).toMatchObject({ purpose: 'email_verification', consumedAt: null });
+      expect(User.findOneAndUpdate.mock.calls[0][1].$set.emailVerificationStatus).toBe('verified');
+      expect(session.withTransaction).toHaveBeenCalledTimes(1);
+    } finally { startSession.mockRestore(); }
+  });
+
+  test('password recovery invalidates prior tokens and rejects replay', async () => {
+    const session = { withTransaction: jest.fn(async callback => callback()), endSession: jest.fn() };
+    const startSession = jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
+    AccountActionToken.findOneAndUpdate.mockResolvedValue({ userId: staffId });
+    User.findOneAndUpdate.mockResolvedValue({ _id: staffId, authVersion: 1 });
+    AccountActionToken.updateMany.mockResolvedValue({ modifiedCount: 1 });
+    AuditLog.create.mockResolvedValue([{}]);
+    try {
+      const response = await request(app).post('/api/auth/password-reset/complete').send({ token: 'b'.repeat(43), newPassword: 'StrongPass123!' });
+      expect(response.status).toBe(200);
+      expect(User.findOneAndUpdate.mock.calls[0][1].$inc.authVersion).toBe(1);
+      expect(AccountActionToken.updateMany).toHaveBeenCalledWith({ userId: staffId, consumedAt: null }, expect.any(Object), { session });
+      AccountActionToken.findOneAndUpdate.mockResolvedValueOnce(null);
+      const replay = await request(app).post('/api/auth/password-reset/complete').send({ token: 'b'.repeat(43), newPassword: 'StrongPass123!' });
+      expect(replay.status).toBe(400);
+      expect(replay.body.code).toBe('ACCOUNT_ACTION_TOKEN_INVALID');
+    } finally { startSession.mockRestore(); }
   });
 
   test('logs in and returns a signed bearer token without password data', async () => {

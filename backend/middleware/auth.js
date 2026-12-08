@@ -20,6 +20,11 @@ async function requireAuth(req, res, next) {
     if (!user || user.accountStatus === 'inactive' || user.accountStatus === 'deleted') {
       return unauthorized(res, 'This account is inactive or unavailable');
     }
+    const currentAuthVersion = user.authVersion || 0;
+    if ((Number.isInteger(payload.authVersion) && payload.authVersion !== currentAuthVersion) ||
+      (currentAuthVersion > 0 && !Number.isInteger(payload.authVersion))) {
+      return unauthorized(res, 'Your session has expired. Sign in again.');
+    }
     const currentPath = (req.originalUrl || '').split('?')[0];
     const passwordChangeAllowed = new Set(['/api/auth/change-password', '/api/auth/logout', '/api/auth/user']);
     if (user.mustChangePassword && !passwordChangeAllowed.has(currentPath)) {

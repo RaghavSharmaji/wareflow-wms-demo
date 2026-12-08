@@ -15,6 +15,7 @@ dist/
 **/dist/
 coverage/
 **/coverage/
+.local-dev/
 
 # Local logs and OS files
 *.log

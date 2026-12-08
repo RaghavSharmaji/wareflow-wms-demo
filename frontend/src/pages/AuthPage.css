@@ -242,6 +242,16 @@
   font-size: 12px;
 }
 
+.auth-success {
+  padding: 10px 12px;
+  border: 1px solid #a7e2c6;
+  border-radius: 9px;
+  color: #176647;
+  background: #effbf5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .auth-footer {
   margin-top: 20px;
   text-align: center;

@@ -226,7 +226,7 @@ function CompanyRegistration({ onNavigate }) {
           <h1>Application submitted</h1>
           <p className="registration-intro">
             Your application for <strong>{submitted.companyName}</strong> is pending review by a
-            platform administrator.
+            platform administrator. Check your administrator email for a verification link before signing in.
           </p>
           <div className="registration-ref-box">
             <span>Application Reference</span>

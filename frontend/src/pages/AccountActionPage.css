@@ -1,0 +1,15 @@
+.account-action-card {
+  width: min(100%, 470px);
+  margin: auto;
+  padding: clamp(24px, 5vw, 38px);
+  border: 1px solid var(--wf-border);
+  border-radius: 20px;
+  background: var(--wf-card, #fff);
+  box-shadow: 0 24px 64px rgba(20, 36, 62, 0.12);
+}
+
+.account-action-card > .brand-logo,
+.account-action-card > div:first-child { margin-bottom: 28px; }
+.account-action-card h1 { margin: 0; color: var(--wf-text); font-family: var(--font-heading); font-size: clamp(26px, 6vw, 34px); }
+.account-action-copy { color: var(--wf-text-secondary); font-size: 14px; line-height: 1.6; }
+.auth-success { padding: 11px 13px; border: 1px solid #a7e2c6; border-radius: 9px; color: #176647; background: #effbf5; font-size: 13px; line-height: 1.5; }

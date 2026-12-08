@@ -120,3 +120,13 @@ Desktop login, workspace navigation, role selectors, PO form/table, receipt form
 
 For exact isolated replica-set setup and test commands, follow [Local MongoDB Replica-Set Setup](LOCAL_MONGODB_REPLICA_SET_SETUP.md). Do not set these variables to Atlas, production, or the normal application database.
 
+## Account email-flow verification (2026-12-08)
+
+- Added invitation, email verification, and password recovery flows using local Mailpit only. One-use random tokens are stored as SHA-256 hashes; verification links expire in 24 hours, password recovery links in 30 minutes, and invitations in 7 days. Expired invitations/recovery links are rejected, and replayed accepted/reset/verification tokens are rejected.
+- Public recovery and verification requests return generic responses and are throttled by hashed IP/email keys. Reset increments `authVersion`, invalidating older sessions. Membership is created only within the invitation acceptance transaction; invitation and account actions are audited.
+- Mailpit v1.34.0 was downloaded from its official release archive and its Windows x64 archive SHA-256 was checked against the published checksum. It is running locally on loopback ports 8025/1025; the project helper binds loopback and configures a local database/message size cap. The fictional mailbox was cleared after test completion.
+- `npm run test:account-actions` against disposable loopback database `wareflow_account_flow_test` on replica set `wareflowAccountFlowTest` and Mailpit: **3 passed**. The suite verifies signup/verification, non-enumerating recovery, expired and replayed links, session invalidation, tenant-scoped invitation assignment, and membership activation only on acceptance.
+- `npm test -- --runInBand`: **310 passed, 23 skipped, 0 failed**. Opt-in suites remain skipped by this command when their dedicated URI is unset.
+- Frontend `npm run lint`: passed with existing React state/effect and hook dependency warnings. `npm run build`: passed. `git diff --check`: passed.
+- The disposable database process was stopped and port 27019 is closed. The existing WareFlow browser-smoke MongoDB process/data on port 27018 was identified and left untouched. No production services or real customer accounts were used.
+
