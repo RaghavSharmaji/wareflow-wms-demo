@@ -132,7 +132,10 @@ function ownershipPlugin(schema) {
   ];
   queryHooks.forEach((hook) => schema.pre(hook, scopeQuery));
 
-  schema.pre('save', function assignOwner(next) {
+  // Set tenant ownership before Mongoose's required-path validation runs.
+  // A pre-save hook is too late for required fields such as Warehouse.ownerId:
+  // validation is performed before user pre-save hooks execute.
+  schema.pre('validate', function assignTenantOwnershipBeforeValidation(next) {
     try {
       assignTenantFields(this, getAuthContext(), { isNew: this.isNew, schema: this.schema });
       return next();

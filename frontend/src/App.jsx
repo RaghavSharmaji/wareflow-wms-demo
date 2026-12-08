@@ -1,20 +1,23 @@
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import SettingsPage from "./pages/Settings";
 import OtherPages from "./pages/OtherPages";
 import Orders from "./pages/Orders";
-import { useEffect, useState } from "react";
 import Inventory from "./pages/Inventory";
 import Products from "./pages/Products";
 import AuthPage from "./pages/AuthPage";
-import SuperAdminDashboard from "./pages/SuperAdminDashboard";
 import PasswordChange from "./pages/PasswordChange";
 import Team from "./pages/Team";
 import Receiving from "./pages/Receiving";
 import PurchaseOrders from "./pages/PurchaseOrders";
+import RoleDashboards from "./pages/RoleDashboards";
 import api from "./api";
 import CompanyRegistration from "./pages/CompanyRegistration";
 import RegistrationStatus from "./pages/RegistrationStatus";
-import CompanyOnboarding from "./pages/CompanyOnboarding";
 import LegalDraft from "./pages/LegalDraft";
+import { ProductThumbnail, StatusBadge } from "./components/ui";
+import { BrandLogo } from "./components/BrandLogo";
+
+const SuperAdminDashboard = lazy(() => import("./pages/SuperAdminDashboard"));
 
 import {
   LayoutDashboard,
@@ -29,28 +32,55 @@ import {
   Settings,
   Bell,
   Search,
-  Plus,
-  ArrowDownRight,
   Menu,
   ClipboardPlus,
   ClipboardList,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+  AlertTriangle,
 } from "lucide-react";
 
 import "./App.css";
 
-const menuItems = [
-  { name: "Dashboard", icon: LayoutDashboard, permission: "dashboard.view" },
-  { name: "Team", icon: Users, permission: "users.manage" },
-  { name: "Products", icon: Package, permission: "products.view" },
-  { name: "Inventory", icon: Boxes, permission: "inventory.view" },
-  { name: "Purchase Orders", icon: ClipboardList, permission: "purchaseOrders.view" },
-  { name: "Receiving", icon: ClipboardPlus, permission: "receiving.view" },
-  { name: "Orders", icon: Truck, permission: "orders.view" },
-  { name: "Categories", icon: Tags, permission: "categories.view" },
-  { name: "Suppliers", icon: Users, permission: "suppliers.view" },
-  { name: "Warehouses", icon: Warehouse, permission: "warehouses.view" },
-  { name: "Locations", icon: MapPin, permission: "locations.view" },
-  { name: "Reports", icon: BarChart3, permission: "reports.view" },
+const navGroups = [
+  {
+    label: "CORE",
+    items: [{ name: "Dashboard", icon: LayoutDashboard, permission: "dashboard.view" }],
+  },
+  {
+    label: "OPERATIONS",
+    items: [
+      { name: "Inventory", icon: Boxes, permission: "inventory.view" },
+      { name: "Orders", icon: Truck, permission: "orders.view" },
+      { name: "Purchase Orders", icon: ClipboardList, permission: "purchaseOrders.view" },
+      { name: "Receiving", icon: ClipboardPlus, permission: "receiving.view" },
+    ],
+  },
+  {
+    label: "CATALOG & SUPPLY",
+    items: [
+      { name: "Products", icon: Package, permission: "products.view" },
+      { name: "Categories", icon: Tags, permission: "categories.view" },
+      { name: "Suppliers", icon: Users, permission: "suppliers.view" },
+    ],
+  },
+  {
+    label: "FACILITIES & TEAM",
+    items: [
+      { name: "Warehouses", icon: Warehouse, permission: "warehouses.view" },
+      { name: "Locations", icon: MapPin, permission: "locations.view" },
+      { name: "Team", icon: Users, permission: "users.manage" },
+    ],
+  },
+  {
+    label: "ANALYTICS",
+    items: [{ name: "Reports", icon: BarChart3, permission: "reports.view" }],
+  },
 ];
 
 const isSuperAdmin = (role) => role === "super_admin" || role === "superadmin";
@@ -64,36 +94,98 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [dashboardProducts, setDashboardProducts] = useState([]);
   const [dashboardSummary, setDashboardSummary] = useState(null);
-  const [dashboardOperational, setDashboardOperational] = useState({ pendingPutaway: null, openOrders: null, supplierCount: null });
+  const [dashboardOperational, setDashboardOperational] = useState({
+    pendingPutaway: null,
+    openOrders: null,
+    supplierCount: null,
+  });
+  const [roleExtras, setRoleExtras] = useState({
+    locations: [],
+    orders: [],
+    purchaseOrders: [],
+    grns: [],
+    suppliers: [],
+    members: [],
+  });
   const [companies, setCompanies] = useState([]);
-  const [activeCompanyId, setActiveCompanyId] = useState(localStorage.getItem("wms.activeCompanyId") || "");
+  const [activeCompanyId, setActiveCompanyId] = useState(
+    localStorage.getItem("wms.activeCompanyId") || ""
+  );
   const [warehouses, setWarehouses] = useState([]);
-  const [activeWarehouseId, setActiveWarehouseId] = useState(localStorage.getItem("wms.activeWarehouseId") || "");
+  const [activeWarehouseId, setActiveWarehouseId] = useState(
+    localStorage.getItem("wms.activeWarehouseId") || ""
+  );
   const [companyContextReady, setCompanyContextReady] = useState(false);
   const [companyContextError, setCompanyContextError] = useState("");
   const [companyContextAttempt, setCompanyContextAttempt] = useState(0);
   const [showCreateCompany, setShowCreateCompany] = useState(false);
   const [newCompanyName, setNewCompanyName] = useState("");
   const [creatingCompany, setCreatingCompany] = useState(false);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem("wms.sidebarCollapsed") === "true"
+  );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [summaryYear, setSummaryYear] = useState(() => new Date().getUTCFullYear());
+  const searchInputRef = useRef(null);
+
   const activeCompany = companies.find((company) => company.id === activeCompanyId);
-  const effectivePermissions = activeCompany?.permissions || [];
-  const visibleMenuItems = menuItems.filter((item) => effectivePermissions.includes(item.permission));
+  const activeWarehouse = warehouses.find((wh) => String(wh._id) === activeWarehouseId);
+  const effectivePermissions = useMemo(
+    () => activeCompany?.permissions || [],
+    [activeCompany]
+  );
+  const visibleGroups = useMemo(
+    () =>
+      navGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => effectivePermissions.includes(item.permission)),
+        }))
+        .filter((group) => group.items.length > 0),
+    [effectivePermissions]
+  );
+  const visibleMenuItems = useMemo(
+    () => visibleGroups.flatMap((group) => group.items),
+    [visibleGroups]
+  );
 
   useEffect(() => {
     const onPopState = () => setBrowserPath(window.location.pathname);
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const navigatePath = (path) => {
-    window.history.pushState({}, '', path);
+    window.history.pushState({}, "", path);
     setBrowserPath(path);
   };
 
   useEffect(() => {
-    if (activePage !== "Dashboard" && !visibleMenuItems.some((item) => item.name === activePage)) {
+    if (
+      activePage !== "Dashboard" &&
+      activePage !== "Settings" &&
+      !visibleMenuItems.some((item) => item.name === activePage)
+    ) {
       setActivePage("Dashboard");
     }
-  }, [activePage, activeCompanyId, companies]);
+    if (activePage === "Settings" && !effectivePermissions.includes("company.settings.view")) {
+      setActivePage("Dashboard");
+    }
+  }, [activePage, visibleMenuItems, effectivePermissions]);
 
   useEffect(() => {
     const token = localStorage.getItem("wms.auth.token");
@@ -101,9 +193,10 @@ function App() {
       setAuthReady(true);
       return;
     }
-    api.get("/auth/user")
+    api
+      .get("/auth/user")
       .then(({ data }) => setSession({ token, user: data.user }))
-      .catch((error) => {
+      .catch(() => {
         localStorage.removeItem("wms.auth.token");
         localStorage.removeItem("wms.auth.user");
       })
@@ -119,24 +212,29 @@ function App() {
     let cancelled = false;
     setCompanyContextReady(false);
     setCompanyContextError("");
-    api.get("/companies/mine")
+    api
+      .get("/companies/mine")
       .then(async ({ data }) => {
         if (cancelled) return;
         const rows = data.data || [];
-        const activeRows = rows.filter((company) => company.status === 'active');
+        const activeRows = rows.filter((company) => company.status === "active");
         if (activeRows.length === 0 && rows.some((company) => company.registration?.reference)) {
           localStorage.removeItem("wms.activeCompanyId");
           localStorage.removeItem("wms.activeWarehouseId");
-          setActiveCompanyId(""); setActiveWarehouseId(""); setCompanies([]);
-          window.history.replaceState({}, '', '/registration/status');
-          setBrowserPath('/registration/status');
+          setActiveCompanyId("");
+          setActiveWarehouseId("");
+          setCompanies([]);
+          window.history.replaceState({}, "", "/registration/status");
+          setBrowserPath("/registration/status");
           return;
         }
         if (activeRows.length === 0 && rows.length > 0) {
           setCompanies(rows);
-          setCompanyContextError(rows[0].status === 'pending'
-            ? 'Your company is awaiting activation by a platform administrator.'
-            : 'Your company is suspended or unavailable.');
+          setCompanyContextError(
+            rows[0].status === "pending"
+              ? "Your company is awaiting activation by a platform administrator."
+              : "Your company is suspended or unavailable."
+          );
           setCompanyContextReady(true);
           return;
         }
@@ -167,17 +265,20 @@ function App() {
           localStorage.removeItem("wms.activeWarehouseId");
           setActiveCompanyId("");
           setActiveWarehouseId("");
-          setCompanyContextError(error?.response?.data?.message || (
-            error?.code === "ERR_NETWORK"
-              ? "Could not reach the WMS API. Check that the backend is running and your connection is available."
-              : "Could not verify your company access. Review the error and reload."
-          ));
+          setCompanyContextError(
+            error?.response?.data?.message ||
+              (error?.code === "ERR_NETWORK"
+                ? "Could not reach the WMS API. Check that the backend is running and your connection is available."
+                : "Could not verify your company access. Review the error and reload.")
+          );
         }
       })
       .finally(() => {
         if (!cancelled) setCompanyContextReady(true);
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [session, companyContextAttempt]);
 
   useEffect(() => {
@@ -186,7 +287,8 @@ function App() {
       return;
     }
     let cancelled = false;
-    api.get("/warehouses")
+    api
+      .get("/warehouses")
       .then(({ data }) => {
         if (cancelled) return;
         const rows = data.data || [];
@@ -210,51 +312,141 @@ function App() {
           setActiveWarehouseId("");
         }
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [activeCompanyId, session]);
 
   useEffect(() => {
     if (!session || !companyContextReady || (companies.length > 1 && !activeCompanyId)) return;
+    if (isSuperAdmin(session.user.role)) return;
     let cancelled = false;
+
+    const canLocations = effectivePermissions.includes("locations.view");
+    const canOrders = effectivePermissions.includes("orders.view");
+    const canPurchaseOrders = effectivePermissions.includes("purchaseOrders.view");
+    const canReceiving = effectivePermissions.includes("receiving.view");
+    const canSuppliers = effectivePermissions.includes("suppliers.view");
+    const isCompanyAdminRole = activeCompany?.role === "company_admin";
+
     Promise.all([
-      api.get("/products"), api.get("/inventory"), api.get("/reports/summary"),
-      api.get("/pallets").catch(() => null), api.get("/order").catch(() => null), api.get("/suppliers").catch(() => null)
+      api.get("/products"),
+      api.get("/inventory"),
+      api.get("/reports/summary", { params: { year: summaryYear } }),
+      api.get("/pallets").catch(() => null),
+      canOrders ? api.get("/order").catch(() => null) : Promise.resolve(null),
+      canSuppliers ? api.get("/suppliers").catch(() => null) : Promise.resolve(null),
+      canLocations ? api.get("/locations").catch(() => null) : Promise.resolve(null),
+      canPurchaseOrders ? api.get("/purchase-orders").catch(() => null) : Promise.resolve(null),
+      canReceiving ? api.get("/grns").catch(() => null) : Promise.resolve(null),
+      isCompanyAdminRole && activeCompanyId
+        ? api.get(`/companies/${activeCompanyId}/members`).catch(() => null)
+        : Promise.resolve(null),
     ])
-      .then(([productsResponse, inventoryResponse, summaryResponse, palletsResponse, ordersResponse, suppliersResponse]) => {
-        if (cancelled) return;
-        const inventoryBySku = new Map(inventoryResponse.data.data.map((row) => [row._id, row.availableQuantity]));
-        setDashboardProducts(productsResponse.data.data.map((item) => {
-          const stock = inventoryBySku.get(item.skuNumber) || 0;
-          const reorderLevel = Number(item.reorderLevel || 0);
-          return {
-            id: item.skuNumber,
-            name: item.name,
-            category: item.department,
-            skuNumber: item.skuNumber,
-            stock,
-            price: Number(item.price || 0),
-            reorderLevel,
-            status: stock === 0 ? "Out of Stock" : stock <= reorderLevel && reorderLevel > 0 ? "Low Stock" : "In Stock",
-          };
-        }));
-        setDashboardSummary(summaryResponse.data.data);
-        const pallets = palletsResponse?.data?.data;
-        const orders = ordersResponse?.data?.data;
-        const suppliers = suppliersResponse?.data?.data;
-        setDashboardOperational({
-          pendingPutaway: Array.isArray(pallets) ? pallets.filter((pallet) => pallet.status === "received").length : null,
-          openOrders: Array.isArray(orders) ? orders.filter((order) => !["delivered", "cancelled"].includes(String(order.status || "").toLowerCase())).length : null,
-          supplierCount: Array.isArray(suppliers) ? suppliers.length : null,
-        });
-      })
+      .then(
+        ([
+          productsResponse,
+          inventoryResponse,
+          summaryResponse,
+          palletsResponse,
+          ordersResponse,
+          suppliersResponse,
+          locationsResponse,
+          poResponse,
+          grnResponse,
+          membersResponse,
+        ]) => {
+          if (cancelled) return;
+          const inventoryBySku = new Map(
+            inventoryResponse.data.data.map((row) => [
+              row._id,
+              {
+                availableQuantity: row.availableQuantity || 0,
+                onHandQuantity: row.onHandQuantity || 0,
+                quarantinedQuantity: row.quarantinedQuantity || 0,
+                locations: Array.isArray(row.locations) ? row.locations.filter(Boolean) : [],
+              },
+            ])
+          );
+          setDashboardProducts(
+            productsResponse.data.data.map((item) => {
+              const stockInfo = inventoryBySku.get(item.skuNumber);
+              const stock = stockInfo?.availableQuantity || 0;
+              const reorderLevel = Number(item.reorderLevel || 0);
+              return {
+                id: item.skuNumber,
+                name: item.name,
+                category: item.department,
+                skuNumber: item.skuNumber,
+                stock,
+                onHand: stockInfo?.onHandQuantity || 0,
+                quarantined: stockInfo?.quarantinedQuantity || 0,
+                locations: stockInfo?.locations || [],
+                price: Number(item.price || 0),
+                reorderLevel,
+                status:
+                  stock === 0
+                    ? "Out of Stock"
+                    : stock <= reorderLevel && reorderLevel > 0
+                      ? "Low Stock"
+                      : "In Stock",
+              };
+            })
+          );
+          setDashboardSummary(summaryResponse.data.data);
+          const pallets = palletsResponse?.data?.data;
+          const orders = ordersResponse?.data?.data || ordersResponse?.data?.allOrder || [];
+          const suppliers = suppliersResponse?.data?.data || [];
+          setDashboardOperational({
+            pendingPutaway: Array.isArray(pallets)
+              ? pallets.filter((pallet) => pallet.status === "received").length
+              : null,
+            openOrders: Array.isArray(orders)
+              ? orders.filter(
+                  (order) =>
+                    !["delivered", "cancelled"].includes(String(order.status || "").toLowerCase())
+                ).length
+              : null,
+            supplierCount: suppliersResponse ? suppliers.length : null,
+          });
+          setRoleExtras({
+            locations: locationsResponse?.data?.data || [],
+            orders: Array.isArray(orders) ? orders : [],
+            purchaseOrders: poResponse?.data?.data || [],
+            grns: grnResponse?.data?.data || [],
+            suppliers: Array.isArray(suppliers) ? suppliers : [],
+            members: membersResponse?.data?.data || [],
+          });
+        }
+      )
       .catch(() => {
         if (cancelled) return;
         setDashboardProducts([]);
         setDashboardSummary(null);
         setDashboardOperational({ pendingPutaway: null, openOrders: null, supplierCount: null });
+        setRoleExtras({
+          locations: [],
+          orders: [],
+          purchaseOrders: [],
+          grns: [],
+          suppliers: [],
+          members: [],
+        });
       });
-    return () => { cancelled = true; };
-  }, [session, companyContextReady, companies.length, activeCompanyId, activeWarehouseId]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    session,
+    companyContextReady,
+    companies.length,
+    activeCompanyId,
+    activeWarehouseId,
+    activeCompany?.role,
+    effectivePermissions,
+    summaryYear,
+  ]);
 
   const handleCompanySelect = async (companyId) => {
     setCompanyContextError("");
@@ -293,6 +485,8 @@ function App() {
     setSession(null);
     setDashboardProducts([]);
     setDashboardSummary(null);
+    setProfileMenuOpen(false);
+    setNotificationsOpen(false);
   };
 
   const handleSessionUpdated = (updatedSession) => {
@@ -311,7 +505,10 @@ function App() {
   const handleCreateCompany = async (event) => {
     event.preventDefault();
     const name = newCompanyName.trim();
-    if (name.length < 2) return setCompanyContextError("Company name must contain at least two characters.");
+    if (name.length < 2) {
+      setCompanyContextError("Company name must contain at least two characters.");
+      return;
+    }
     setCreatingCompany(true);
     setCompanyContextError("");
     try {
@@ -332,30 +529,103 @@ function App() {
     }
   };
 
-  if (!authReady) return <div className="auth-loading">Checking your session…</div>;
-  if (browserPath === '/register/company') return <CompanyRegistration onNavigate={navigatePath} />;
-  if (browserPath === '/legal/terms-draft') return <LegalDraft type="terms" onBack={() => navigatePath('/register/company')} />;
-  if (browserPath === '/legal/privacy-draft') return <LegalDraft type="privacy" onBack={() => navigatePath('/register/company')} />;
-  if (!session) return <AuthPage onAuthenticated={handleAuthenticated} onNavigateCompanyRegistration={() => navigatePath('/register/company')} />;
-  if (browserPath === '/registration/status') return <RegistrationStatus onLogout={handleLogout} />;
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem("wms.sidebarCollapsed", String(next));
+      return next;
+    });
+  };
+
+  const selectPage = (pageName) => {
+    setActivePage(pageName);
+    setMobileMenuOpen(false);
+    setNotificationsOpen(false);
+    setProfileMenuOpen(false);
+  };
+
+  if (!authReady) {
+    return (
+      <div className="auth-loading">
+        <div className="wf-loading-card">
+          <BrandLogo variant="full" surface="dark" size="lg" />
+          <p>Checking your session…</p>
+        </div>
+      </div>
+    );
+  }
+  if (browserPath === "/register/company") return <CompanyRegistration onNavigate={navigatePath} />;
+  if (browserPath === "/legal/terms-draft")
+    return <LegalDraft type="terms" onBack={() => navigatePath("/register/company")} />;
+  if (browserPath === "/legal/privacy-draft")
+    return <LegalDraft type="privacy" onBack={() => navigatePath("/register/company")} />;
+  if (!session)
+    return (
+      <AuthPage
+        onAuthenticated={handleAuthenticated}
+        onNavigateCompanyRegistration={() => navigatePath("/register/company")}
+      />
+    );
+  if (browserPath === "/registration/status") return <RegistrationStatus onLogout={handleLogout} />;
   if (session.user.mustChangePassword) {
-    return <PasswordChange session={session} onUpdated={handleSessionUpdated} onLogout={handleLogout} />;
+    return (
+      <PasswordChange
+        session={session}
+        onUpdated={handleSessionUpdated}
+        onLogout={handleLogout}
+      />
+    );
   }
   if (isSuperAdmin(session.user.role)) {
-    return <SuperAdminDashboard user={session.user} onLogout={handleLogout} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="auth-loading">
+            <div className="wf-loading-card">
+              <BrandLogo variant="full" surface="dark" size="lg" />
+              <p>Loading Super Admin console…</p>
+            </div>
+          </div>
+        }
+      >
+        <SuperAdminDashboard user={session.user} onLogout={handleLogout} />
+      </Suspense>
+    );
   }
-  if (!companyContextReady) return <div className="auth-loading">Loading your company access…</div>;
+  if (!companyContextReady) {
+    return (
+      <div className="auth-loading">
+        <div className="wf-loading-card">
+          <BrandLogo variant="full" surface="dark" size="lg" />
+          <p>Loading your company access…</p>
+        </div>
+      </div>
+    );
+  }
   if (companyContextError && companies.length <= 1) {
     return (
       <main className="company-select-page">
         <section className="company-select-card">
+          <div className="company-select-brand">
+            <BrandLogo variant="full" surface="light" size="md" />
+          </div>
           <h1>Company access needs attention</h1>
           <p>{companyContextError}</p>
-          <button type="button" className="company-create-btn" onClick={() => {
-            setCompanyContextError("");
-            setCompanyContextAttempt((attempt) => attempt + 1);
-          }}>Try again</button>
-          <button type="button" className="logout-btn" onClick={handleLogout}>Log out</button>
+          <div className="company-select-actions">
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => {
+                setCompanyContextError("");
+                setCompanyContextAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Try again
+            </button>
+            <button type="button" className="wf-secondary-btn" onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
         </section>
       </main>
     );
@@ -364,18 +634,26 @@ function App() {
     return (
       <main className="company-select-page">
         <section className="company-select-card">
-          <div className="brand-icon"><Warehouse size={25} /></div>
+          <div className="company-select-brand">
+            <BrandLogo variant="full" surface="light" size="md" />
+          </div>
           <h1>Select a company</h1>
           <p>Choose the company workspace you are authorized to use.</p>
           {companyContextError && <p className="data-error">{companyContextError}</p>}
           <div className="company-select-list">
             {companies.map((company) => (
               <button type="button" key={company.id} onClick={() => handleCompanySelect(company.id)}>
-                <strong>{company.name}</strong><span>{company.slug} · {company.role.replaceAll("_", " ")}</span>
+                <strong>{company.name}</strong>
+                <span>
+                  <span className="wf-mono-id">{company.slug}</span> ·{" "}
+                  {company.role.replaceAll("_", " ")}
+                </span>
               </button>
             ))}
           </div>
-          <button type="button" className="logout-btn" onClick={handleLogout}>Log out</button>
+          <button type="button" className="wf-secondary-btn" onClick={handleLogout}>
+            Log out
+          </button>
         </section>
       </main>
     );
@@ -383,9 +661,7 @@ function App() {
 
   const globalResults = dashboardProducts.filter((product) => {
     const query = globalSearch.trim().toLowerCase();
-
     if (!query) return false;
-
     return (
       product.name.toLowerCase().includes(query) ||
       product.skuNumber.toLowerCase().includes(query) ||
@@ -394,49 +670,11 @@ function App() {
   });
 
   const currentRole = activeCompany?.role || "warehouse_staff";
-  const productCount = dashboardSummary?.productCount;
-  const stockValue = dashboardSummary?.totalAvailableQuantity;
-  const lowStockCount = dashboardProducts.filter((product) => product.reorderLevel > 0 && product.stock <= product.reorderLevel).length;
-  const metric = (title, value, note, icon, color) => ({ title, value: value == null ? "Unavailable" : String(value), change: note, up: true, icon, color });
-  const roleDashboardStats = {
-    company_admin: [
-      metric("Warehouses", dashboardSummary?.warehouseCount, "In this company", Warehouse, "blue"),
-      metric("Products", productCount, "Company catalog", Package, "purple"),
-      metric("Available Units", stockValue?.toLocaleString("en-IN"), "Across authorized warehouses", Boxes, "green"),
-      metric("Low Stock Products", lowStockCount, "At or below reorder level", Bell, "orange"),
-    ],
-    warehouse_manager: [
-      metric("Pallets Awaiting Putaway", dashboardOperational.pendingPutaway, "Received pallets", ClipboardPlus, "orange"),
-      metric("Open Orders", dashboardOperational.openOrders, "Orders not marked delivered", Truck, "purple"),
-      metric("Available Units", stockValue?.toLocaleString("en-IN"), "Assigned warehouses", Boxes, "green"),
-      metric("Products", productCount, "Company catalog", Package, "blue"),
-    ],
-    inventory_manager: [
-      metric("Available Units", stockValue?.toLocaleString("en-IN"), "Assigned warehouses", Boxes, "green"),
-      metric("Low Stock Products", lowStockCount, "At or below reorder level", Bell, "orange"),
-      metric("Products", productCount, "Company catalog", Package, "blue"),
-      metric("Locations", dashboardSummary?.locationCount, "Company locations", MapPin, "purple"),
-    ],
-    procurement_manager: [
-      metric("Suppliers", dashboardOperational.supplierCount, "Company supplier records", Users, "blue"),
-      metric("Pallets Awaiting Putaway", dashboardOperational.pendingPutaway, "Received pallets", ClipboardPlus, "orange"),
-      metric("Products", productCount, "Company catalog", Package, "purple"),
-      metric("Available Units", stockValue?.toLocaleString("en-IN"), "Across authorized warehouses", Boxes, "green"),
-    ],
-    warehouse_staff: [
-      metric("Pallets Awaiting Putaway", dashboardOperational.pendingPutaway, "Received pallets", ClipboardPlus, "orange"),
-      metric("Available Units", stockValue?.toLocaleString("en-IN"), "Assigned warehouses", Boxes, "green"),
-      metric("Products", productCount, "Company catalog", Package, "blue"),
-      metric("Assigned Warehouses", warehouses.length, "Your active assignments", Warehouse, "purple"),
-    ],
-    auditor: [
-      metric("Available Units", stockValue?.toLocaleString("en-IN"), "Authorized warehouse scope", Boxes, "green"),
-      metric("Open Orders", dashboardOperational.openOrders, "Orders not marked delivered", Truck, "purple"),
-      metric("Products", productCount, "Company catalog", Package, "blue"),
-      metric("Low Stock Products", lowStockCount, "At or below reorder level", Bell, "orange"),
-    ],
-  };
-  const stats = roleDashboardStats[currentRole] || roleDashboardStats.warehouse_staff;
+  const lowStockAlerts = dashboardProducts.filter(
+    (product) => product.reorderLevel > 0 && product.stock <= product.reorderLevel
+  );
+  const notificationCount =
+    lowStockAlerts.length + (dashboardOperational.pendingPutaway > 0 ? 1 : 0);
 
   const openInventoryProduct = (product) => {
     setInventorySearchTerm(product.name);
@@ -445,59 +683,106 @@ function App() {
   };
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
+      {mobileMenuOpen && (
+        <div
+          className="wf-mobile-backdrop"
+          role="presentation"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       {/* SIDEBAR */}
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">
-            <Warehouse size={25} />
+      <aside
+        className={`sidebar ${sidebarCollapsed ? "collapsed" : ""} ${mobileMenuOpen ? "mobile-open" : ""}`}
+      >
+        <div className="sidebar-top">
+          <div className="brand">
+            {sidebarCollapsed ? (
+              <BrandLogo variant="mark" surface="dark" size="sm" alt="WareFlow" />
+            ) : (
+              <BrandLogo variant="full" surface="dark" size="md" />
+            )}
           </div>
 
-          <div>
-            <h2>WareFlow</h2>
-            <span>WAREHOUSE SYSTEM</span>
-          </div>
+          <button
+            type="button"
+            className="wf-collapse-btn"
+            onClick={toggleSidebarCollapse}
+            title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-label={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+
+          <button
+            type="button"
+            className="wf-mobile-close"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <X size={18} />
+          </button>
         </div>
 
-        <div className="menu-label">MAIN MENU</div>
+        <div className="wf-sidebar-profile-card">
+          <div className="avatar">{session.user.name.slice(0, 2).toUpperCase()}</div>
+          {!sidebarCollapsed && (
+            <div className="profile-copy">
+              <strong>{session.user.name}</strong>
+              <span>{activeCompany?.role?.replaceAll("_", " ") || session.user.role}</span>
+            </div>
+          )}
+        </div>
 
-        <nav className="navigation">
-          {visibleMenuItems.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <button
-                key={item.name}
-                className={`nav-item ${activePage === item.name ? "active" : ""
-                  }`}
-                onClick={() => setActivePage(item.name)}
-              >
-                <Icon size={19} />
-                <span>{item.name}</span>
-              </button>
-            );
-          })}
+        <nav className="navigation-scroll" aria-label="Workspace navigation">
+          {visibleGroups.map((group) => (
+            <div className="nav-group" key={group.label}>
+              {!sidebarCollapsed && <div className="menu-label">{group.label}</div>}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    type="button"
+                    key={item.name}
+                    className={`nav-item ${activePage === item.name ? "active" : ""}`}
+                    onClick={() => selectPage(item.name)}
+                    data-tooltip={sidebarCollapsed ? item.name : undefined}
+                    aria-label={item.name}
+                  >
+                    <Icon size={18} />
+                    {!sidebarCollapsed && <span>{item.name}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="sidebar-bottom">
-          {effectivePermissions.includes("company.settings.view") && <button
-            className={`nav-item ${activePage === "Settings" ? "active" : ""
-              }`}
-            onClick={() => setActivePage("Settings")}
+          {effectivePermissions.includes("company.settings.view") && (
+            <button
+              type="button"
+              className={`nav-item ${activePage === "Settings" ? "active" : ""}`}
+              onClick={() => selectPage("Settings")}
+              data-tooltip={sidebarCollapsed ? "Settings" : undefined}
+              aria-label="Settings"
+            >
+              <Settings size={18} />
+              {!sidebarCollapsed && <span>Settings</span>}
+            </button>
+          )}
+
+          <button
+            className="wf-sidebar-logout"
+            type="button"
+            onClick={handleLogout}
+            data-tooltip={sidebarCollapsed ? "Log out" : undefined}
+            aria-label="Log out"
           >
-            <Settings size={19} />
-            <span>Settings</span>
-          </button>}
-
-          <div className="profile">
-            <div className="avatar">{session.user.name.slice(0, 2).toUpperCase()}</div>
-
-            <div>
-              <strong>{session.user.name}</strong>
-                <span>{activeCompany?.role?.replaceAll("_", " ") || session.user.role}</span>
-            </div>
-            <button className="logout-btn" type="button" onClick={handleLogout}>Log out</button>
-          </div>
+            <LogOut size={17} />
+            {!sidebarCollapsed && <span>Logout</span>}
+          </button>
         </div>
       </aside>
 
@@ -506,65 +791,121 @@ function App() {
         {/* TOP HEADER */}
         <header className="topbar">
           <div className="topbar-left">
-            <button className="mobile-menu">
-              <Menu />
+            <button
+              type="button"
+              className="wf-hamburger-btn"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu size={20} />
             </button>
 
-            <div>
-              <h3>{activePage}</h3>
-              <p>Welcome back! Here's what's happening today.</p>
+            <div className="topbar-title-block">
+              <div className="topbar-breadcrumbs">
+                <span>WareFlow</span>
+                <ChevronRight size={13} />
+                <span>{activeCompany?.name || "Workspace"}</span>
+                <ChevronRight size={13} />
+                <strong>{activePage}</strong>
+              </div>
+              <div className="topbar-context-pills">
+                {activeCompany && (
+                  <span className="wf-context-pill">
+                    <Building2 size={12} /> {activeCompany.name}
+                  </span>
+                )}
+                {warehouses.length > 0 && (
+                  <span className="wf-context-pill warehouse">
+                    <Warehouse size={12} />{" "}
+                    {activeWarehouse ? activeWarehouse.name : "All authorized warehouses"}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="topbar-right">
             {companies.length === 0 && (
-              <button className="company-create-btn" type="button" onClick={() => setShowCreateCompany(true)}>Create company</button>
+              <button
+                className="company-create-btn"
+                type="button"
+                onClick={() => setShowCreateCompany(true)}
+              >
+                Create company
+              </button>
             )}
             {companies.length > 0 && (
-              <label className="company-switcher">
-                <span>Company</span>
-                <select value={activeCompanyId} onChange={(event) => handleCompanySelect(event.target.value)}>
-                  {companies.map((company) => <option key={company.id} value={company.id}>{company.name}</option>)}
+              <label className="company-switcher" title="Active company">
+                <Building2 size={14} />
+                <select
+                  aria-label="Active company"
+                  value={activeCompanyId}
+                  onChange={(event) => handleCompanySelect(event.target.value)}
+                >
+                  {companies.map((company) => (
+                    <option key={company.id} value={company.id}>
+                      {company.name}
+                    </option>
+                  ))}
                 </select>
               </label>
             )}
             {warehouses.length > 0 && (
-              <label className="company-switcher">
-                <span>Warehouse</span>
-                <select value={activeWarehouseId} onChange={(event) => handleWarehouseSelect(event.target.value)}>
+              <label className="company-switcher" title="Active warehouse scope">
+                <Warehouse size={14} />
+                <select
+                  aria-label="Active warehouse"
+                  value={activeWarehouseId}
+                  onChange={(event) => handleWarehouseSelect(event.target.value)}
+                >
                   <option value="">All authorized warehouses</option>
-                  {warehouses.map((warehouse) => <option key={warehouse._id} value={warehouse._id}>{warehouse.name}</option>)}
+                  {warehouses.map((warehouse) => (
+                    <option key={warehouse._id} value={warehouse._id}>
+                      {warehouse.name}
+                    </option>
+                  ))}
                 </select>
               </label>
             )}
+
             {/* GLOBAL SEARCH */}
             <div className="search-box global-search">
-              <Search size={17} />
-
+              <Search size={16} />
               <input
+                ref={searchInputRef}
                 type="text"
                 placeholder="Search products, SKU, category..."
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
               />
+              <kbd className="wf-search-kbd" aria-hidden="true">
+                ⌘K
+              </kbd>
 
               {globalSearch.trim() && (
                 <div className="global-search-results">
                   {globalResults.length > 0 ? (
-                    globalResults.map((product) => (
+                    globalResults.slice(0, 8).map((product) => (
                       <button
                         type="button"
                         key={product.id}
                         onClick={() => openInventoryProduct(product)}
                       >
-                        <div>
-                          <strong>{product.name}</strong>
-                          <span>
-                            {product.id} · {product.category}
-                          </span>
+                        <div className="wf-product-cell">
+                          <ProductThumbnail
+                            name={product.name}
+                            category={product.category}
+                            size="sm"
+                          />
+                          <div className="wf-product-cell-text">
+                            <strong>{product.name}</strong>
+                            <span>
+                              <span className="sku wf-inline-sku">{product.skuNumber}</span> ·{" "}
+                              {product.category}
+                            </span>
+                          </div>
                         </div>
-
-                        <Search size={15} />
+                        <StatusBadge status={product.status} />
                       </button>
                     ))
                   ) : (
@@ -574,24 +915,139 @@ function App() {
               )}
             </div>
 
-            <div className="top-avatar">{session.user.name.slice(0, 2).toUpperCase()}</div>
+            {/* NOTIFICATIONS */}
+            <div className="wf-notif-wrap">
+              <button
+                type="button"
+                className="wf-icon-btn"
+                aria-label="Operational notifications"
+                aria-expanded={notificationsOpen}
+                onClick={() => {
+                  setNotificationsOpen((open) => !open);
+                  setProfileMenuOpen(false);
+                }}
+              >
+                <Bell size={18} />
+                {notificationCount > 0 && (
+                  <span className="wf-notif-badge">{Math.min(99, notificationCount)}</span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="wf-popover-menu wf-notif-popover">
+                  <div className="wf-popover-head">
+                    <strong>Operational Alerts</strong>
+                    <small>Live counts from your authorized scope</small>
+                  </div>
+                  {dashboardOperational.pendingPutaway > 0 &&
+                    effectivePermissions.includes("receiving.view") && (
+                      <button type="button" onClick={() => selectPage("Receiving")}>
+                        <ClipboardPlus size={15} />
+                        <span>
+                          {dashboardOperational.pendingPutaway} received pallet
+                          {dashboardOperational.pendingPutaway === 1 ? "" : "s"} awaiting putaway
+                        </span>
+                      </button>
+                    )}
+                  {lowStockAlerts.slice(0, 4).map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => {
+                        setInventorySearchTerm(item.name);
+                        selectPage("Inventory");
+                      }}
+                    >
+                      <AlertTriangle size={15} className="wf-warn-ico" />
+                      <span>
+                        {item.name} ({item.stock} left)
+                      </span>
+                    </button>
+                  ))}
+                  {notificationCount === 0 && (
+                    <div className="wf-popover-empty">No low-stock or putaway alerts right now.</div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* USER PROFILE DROPDOWN */}
+            <div className="wf-user-menu-wrap">
+              <button
+                type="button"
+                className="wf-user-trigger"
+                aria-expanded={profileMenuOpen}
+                onClick={() => {
+                  setProfileMenuOpen((open) => !open);
+                  setNotificationsOpen(false);
+                }}
+              >
+                <span className="wf-user-avatar">
+                  {session.user.name.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="wf-user-meta">
+                  <strong>{session.user.name}</strong>
+                  <small>{currentRole.replaceAll("_", " ")}</small>
+                </span>
+                <ChevronDown size={14} />
+              </button>
+
+              {profileMenuOpen && (
+                <div className="wf-popover-menu">
+                  <div className="wf-popover-head">
+                    <strong>{session.user.name}</strong>
+                    <small>{session.user.email}</small>
+                    <span className="wf-role-chip">{currentRole.replaceAll("_", " ")}</span>
+                  </div>
+                  {effectivePermissions.includes("company.settings.view") && (
+                    <button type="button" onClick={() => selectPage("Settings")}>
+                      <Settings size={15} /> Settings
+                    </button>
+                  )}
+                  <button type="button" className="wf-menu-danger" onClick={handleLogout}>
+                    <LogOut size={15} /> Log out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
         {showCreateCompany && (
-          <div className="company-modal-backdrop" role="presentation" onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowCreateCompany(false);
-          }}>
+          <div
+            className="company-modal-backdrop"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setShowCreateCompany(false);
+            }}
+          >
             <form className="company-select-card company-create-form" onSubmit={handleCreateCompany}>
               <h1>Create your company</h1>
-              <p>This creates a company workspace and makes you its Company Admin. Existing personal workspace records are not migrated automatically.</p>
+              <p>
+                This creates a company workspace and makes you its Company Admin. Existing personal
+                workspace records are not migrated automatically.
+              </p>
               {companyContextError && <p className="data-error">{companyContextError}</p>}
               <label htmlFor="new-company-name">Company name</label>
-              <input id="new-company-name" autoFocus maxLength={120} value={newCompanyName}
-                onChange={(event) => setNewCompanyName(event.target.value)} required />
+              <input
+                id="new-company-name"
+                autoFocus
+                maxLength={120}
+                value={newCompanyName}
+                onChange={(event) => setNewCompanyName(event.target.value)}
+                required
+              />
               <div className="company-create-actions">
-                <button type="button" className="logout-btn" onClick={() => setShowCreateCompany(false)}>Cancel</button>
-                <button type="submit" className="primary-btn" disabled={creatingCompany}>{creatingCompany ? "Creating…" : "Create company"}</button>
+                <button
+                  type="button"
+                  className="wf-secondary-btn"
+                  onClick={() => setShowCreateCompany(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="primary-btn" disabled={creatingCompany}>
+                  {creatingCompany ? "Creating…" : "Create company"}
+                </button>
               </div>
             </form>
           </div>
@@ -599,176 +1055,65 @@ function App() {
 
         {/* PAGE CONTENT */}
         {activePage === "Dashboard" ? (
-          <section className="dashboard-body">
-            {activeCompany?.role === 'company_admin' && <CompanyOnboarding companyId={activeCompanyId} onOpenPage={setActivePage} />}
-            <div className="page-heading">
-              <div>
-                <h1>Overview</h1>
-                <p>
-                  Monitor your warehouse operations at a glance.
-                </p>
-              </div>
-
-              {effectivePermissions.includes("products.create") && <button
-                className="primary-btn"
-                onClick={() => setActivePage("Products")}
-              >
-                <Plus size={18} />
-                Add Product
-              </button>}
-            </div>
-
-            {/* STATISTICS */}
-            <div className="stats-grid">
-              {stats.map((stat) => {
-                const Icon = stat.icon;
-
-                return (
-                  <div className="stat-card" key={stat.title}>
-                    <div className="stat-top">
-                      <span>{stat.title}</span>
-
-                      <div className={`stat-icon ${stat.color}`}>
-                        <Icon size={21} />
-                      </div>
-                    </div>
-
-                    <h2>{stat.value}</h2>
-
-                    <div className="stat-change">{stat.change}</div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* INVENTORY AND ALERTS */}
-            <div className="content-grid">
-              <section className="panel inventory-panel">
-                <div className="panel-header">
-                  <div>
-                    <h3>Product stock snapshot</h3>
-                    <p>Current available units by product</p>
-                  </div>
-
-                  {effectivePermissions.includes("products.view") && <button
-                    className="text-btn"
-                    onClick={() => setActivePage("Products")}
-                  >
-                    View all
-                  </button>}
-                </div>
-
-                <div className="table-wrapper">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>PRODUCT</th>
-                        <th>CATEGORY</th>
-                        <th>STOCK</th>
-                        <th>PRICE</th>
-                        <th>STATUS</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {dashboardProducts.map((product) => (
-                        <tr key={product.id}>
-                          <td>
-                            <strong>{product.name}</strong>
-                            <small>{product.skuNumber}</small>
-                          </td>
-
-                          <td>{product.category}</td>
-                          <td>{product.stock}</td>
-                          <td>₹{product.price.toLocaleString("en-IN")}</td>
-
-                          <td>
-                            <span
-                              className={`status ${product.status
-                                .toLowerCase()
-                                .replaceAll(" ", "-")}`}
-                            >
-                              {product.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              {/* STOCK ALERTS */}
-              <section className="panel alerts-panel">
-                <div className="panel-header">
-                  <div>
-                    <h3>Stock Alerts</h3>
-                    <p>Items requiring attention</p>
-                  </div>
-
-                  <Bell size={19} color="#e69a36" />
-                </div>
-
-                {dashboardProducts.filter((product) => product.reorderLevel > 0 && product.stock <= product.reorderLevel).slice(0, 3).map((product) => (
-                  <div className="alert-item" key={product.id}>
-                    <div className={`alert-dot ${product.stock === 0 ? "red-dot" : "orange-dot"}`}></div>
-                    <div><strong>{product.name}</strong><p>{product.stock === 0 ? "Currently out of stock" : `Only ${product.stock} units remaining`}</p></div>
-                    <span>{product.stock}</span>
-                  </div>
-                ))}
-                {dashboardProducts.filter((product) => product.reorderLevel > 0 && product.stock <= product.reorderLevel).length === 0 && (
-                  <div className="alert-item"><div><strong>No low stock alerts</strong><p>Items at or below their reorder level will appear here.</p></div></div>
-                )}
-
-                <button className="alert-button">
-                  View all alerts
-                </button>
-              </section>
-            </div>
-
-            {/* RECENT ACTIVITY */}
-            <section className="panel activity-panel">
-              <div className="panel-header">
-                <div>
-                  <h3>Recent Activity</h3>
-                  <p>Latest warehouse operations</p>
-                </div>
-              </div>
-
-              {(dashboardSummary?.recentMovements || []).slice(0, 5).map((movement) => (
-                <div className="activity-row" key={movement._id}>
-                  <div className={`activity-icon ${['stock-in', 'receipt'].includes(movement.type) ? "green" : ['stock-out', 'dispatch'].includes(movement.type) ? "blue" : "purple"}`}>
-                    {['stock-in', 'receipt'].includes(movement.type) ? <ArrowDownRight size={19} /> : ['stock-out', 'dispatch'].includes(movement.type) ? <Truck size={19} /> : <Package size={19} />}
-                  </div>
-                  <div><strong>{{ 'stock-in': 'Stock added', receipt: 'Goods received', 'stock-out': 'Stock issued', dispatch: 'Order dispatched', quarantine: 'Goods quarantined', putaway: 'Goods put away', reserve: 'Stock reserved', pick: 'Stock picked', release: 'Stock released', adjustment: 'Stock adjusted' }[movement.type] || 'Inventory movement'}</strong><p>{movement.skuNumber} · {movement.quantity} units · {movement.reason}</p></div>
-                  <time>{new Date(movement.createdAt).toLocaleString("en-IN")}</time>
-                </div>
-              ))}
-              {(!dashboardSummary?.recentMovements || dashboardSummary.recentMovements.length === 0) && (
-                <div className="activity-row"><div><strong>No inventory activity yet</strong><p>Stock movements will appear here after the first receiving or adjustment.</p></div></div>
-              )}
-            </section>
-
-            <footer>
-              © 2026 WareFlow. Warehouse Management System.
-            </footer>
-          </section>
+          <RoleDashboards
+            role={currentRole}
+            userName={session.user.name}
+            activeCompany={activeCompany}
+            activeCompanyId={activeCompanyId}
+            warehouses={warehouses}
+            effectivePermissions={effectivePermissions}
+            dashboardProducts={dashboardProducts}
+            dashboardSummary={dashboardSummary}
+            dashboardOperational={dashboardOperational}
+            roleExtras={roleExtras}
+            summaryYear={summaryYear}
+            onYearChange={setSummaryYear}
+            onOpenPage={selectPage}
+          />
         ) : activePage === "Team" ? (
-          <Team key={`team:${activeCompanyId}`} companyId={activeCompanyId} permissionCatalog={effectivePermissions} />
+          <Team
+            key={`team:${activeCompanyId}`}
+            companyId={activeCompanyId}
+            permissionCatalog={effectivePermissions}
+          />
         ) : activePage === "Products" ? (
-          <Products key={`products:${activeCompanyId}:${activeWarehouseId}`} permissions={effectivePermissions} />
+          <Products
+            key={`products:${activeCompanyId}:${activeWarehouseId}`}
+            permissions={effectivePermissions}
+          />
         ) : activePage === "Inventory" ? (
-          <Inventory key={`inventory:${activeCompanyId}:${activeWarehouseId}`} searchTerm={inventorySearchTerm} permissions={effectivePermissions} warehouseId={activeWarehouseId} />
+          <Inventory
+            key={`inventory:${activeCompanyId}:${activeWarehouseId}`}
+            searchTerm={inventorySearchTerm}
+            permissions={effectivePermissions}
+            warehouseId={activeWarehouseId}
+          />
         ) : activePage === "Receiving" ? (
-          <Receiving key={`receiving:${activeCompanyId}:${activeWarehouseId}`} permissions={effectivePermissions} />
+          <Receiving
+            key={`receiving:${activeCompanyId}:${activeWarehouseId}`}
+            permissions={effectivePermissions}
+          />
         ) : activePage === "Purchase Orders" ? (
-          <PurchaseOrders key={`purchase-orders:${activeCompanyId}:${activeWarehouseId}`} permissions={effectivePermissions} />
+          <PurchaseOrders
+            key={`purchase-orders:${activeCompanyId}:${activeWarehouseId}`}
+            permissions={effectivePermissions}
+          />
         ) : activePage === "Orders" ? (
-          <Orders key={`orders:${activeCompanyId}:${activeWarehouseId}`} permissions={effectivePermissions} />
+          <Orders
+            key={`orders:${activeCompanyId}:${activeWarehouseId}`}
+            permissions={effectivePermissions}
+          />
         ) : activePage === "Settings" ? (
-          <SettingsPage key={`settings:${activeCompanyId}:${activeWarehouseId}`} user={session.user} />
+          <SettingsPage
+            key={`settings:${activeCompanyId}:${activeWarehouseId}`}
+            user={session.user}
+          />
         ) : (
-          <OtherPages key={`${activePage}:${activeCompanyId}:${activeWarehouseId}`} activePage={activePage} permissions={effectivePermissions} />
+          <OtherPages
+            key={`${activePage}:${activeCompanyId}:${activeWarehouseId}`}
+            activePage={activePage}
+            permissions={effectivePermissions}
+          />
         )}
       </main>
     </div>

@@ -2,7 +2,7 @@
 
 ## Application shape
 
-WareFlow is a modular monolith. The canonical web client is React 19 with Vite in `frontend/`; the API is Express 4 with Mongoose 6 in `backend/`. `backend/server.js` loads backend environment variables, configures CORS and JSON parsing, mounts authentication/company/platform/operational routes, and connects to MongoDB on startup. A legacy duplicate client exists in `backend/frontend/`; it is not the frontend build target used by the project scripts or this report.
+WareFlow is a modular monolith. The web client is React 19 with Vite in the top-level `frontend/` folder; the API is Express 4 with Mongoose 6 in `backend/`. `backend/server.js` loads backend environment variables, configures CORS and JSON parsing, mounts authentication/company/platform/operational routes, and connects to MongoDB on startup. Frontend commands should be run from `frontend/`; backend commands should be run from `backend/`.
 
 ## Authentication and authorization
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Boxes, Eye, EyeOff, Warehouse } from 'lucide-react';
+import { ArrowRight, Boxes, CheckCircle2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import api, { getApiError } from '../api';
+import { BrandLogo } from '../components/BrandLogo';
 import './AuthPage.css';
 
 function AuthPage({ onAuthenticated, onNavigateCompanyRegistration }) {
@@ -27,46 +28,149 @@ function AuthPage({ onAuthenticated, onNavigateCompanyRegistration }) {
 
   return (
     <main className="auth-page">
-      <section className="auth-card">
-        <div className="auth-brand-icon"><Warehouse size={25} /></div>
-        <p className="auth-eyebrow">WAREHOUSE MANAGEMENT</p>
-        <h1>{isSignup ? 'Create your account' : 'Welcome back'}</h1>
-        <p className="auth-intro">{isSignup ? 'Sign up to get started with WareFlow.' : 'Sign in to manage your warehouse.'}</p>
+      <div className="auth-shell">
+        <aside className="auth-aside">
+          <div className="auth-aside-brand">
+            <BrandLogo variant="full" surface="dark" size="lg" />
+          </div>
 
-        <div className="auth-tabs" role="tablist" aria-label="Account access">
-          <button type="button" className={!isSignup ? 'active' : ''} onClick={() => { setMode('login'); setError(''); }}>Log in</button>
-          <button type="button" className={isSignup ? 'active' : ''} onClick={() => { setMode('signup'); setError(''); }}>Sign up</button>
-        </div>
+          <div className="auth-aside-body">
+            <span className="auth-aside-badge">Multi-Warehouse Operations</span>
+            <h2>Precision control from receiving dock to dispatch.</h2>
+            <p>
+              Manage company workspaces, role-scoped permissions, pallet putaway, quality
+              inspections, and outbound fulfillment from one unified SaaS console.
+            </p>
+            <ul className="auth-aside-points">
+              <li>
+                <CheckCircle2 size={16} /> Real-time stock &amp; quarantine ledger
+              </li>
+              <li>
+                <ShieldCheck size={16} /> Role-based multi-tenant workspace isolation
+              </li>
+              <li>
+                <Boxes size={16} /> End-to-end PO, GRN &amp; outbound order tracking
+              </li>
+            </ul>
+          </div>
+        </aside>
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          {isSignup && (
+        <section className="auth-card">
+          <div className="auth-card-brand">
+            <BrandLogo variant="full" surface="light" size="md" />
+          </div>
+          <p className="auth-eyebrow">WAREHOUSE MANAGEMENT</p>
+          <h1>{isSignup ? 'Create your account' : 'Welcome back'}</h1>
+          <p className="auth-intro">
+            {isSignup
+              ? 'Sign up to get started with WareFlow.'
+              : 'Sign in to access your authorized workspace.'}
+          </p>
+
+          <div className="auth-tabs" role="tablist" aria-label="Account access">
+            <button
+              type="button"
+              className={!isSignup ? 'active' : ''}
+              onClick={() => {
+                setMode('login');
+                setError('');
+              }}
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              className={isSignup ? 'active' : ''}
+              onClick={() => {
+                setMode('signup');
+                setError('');
+              }}
+            >
+              Sign up
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="auth-form">
+            {isSignup && (
+              <label>
+                Name
+                <input
+                  autoComplete="name"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={form.name}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  placeholder="Your full name"
+                />
+              </label>
+            )}
             <label>
-              Name
-              <input autoComplete="name" required minLength={2} maxLength={80} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Your name" />
+              Email address
+              <input
+                type="email"
+                autoComplete="email"
+                required
+                value={form.email}
+                onChange={(event) => setForm({ ...form, email: event.target.value })}
+                placeholder="you@company.com"
+              />
             </label>
-          )}
-          <label>
-            Email address
-            <input type="email" autoComplete="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="you@example.com" />
-          </label>
-          <label>
-            Password
-            <span className="auth-password-wrap">
-              <input type={showPassword ? 'text' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} required minLength={isSignup ? 8 : undefined} maxLength={128} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder={isSignup ? 'At least 8 characters' : 'Your password'} />
-              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-            </span>
-          </label>
-          {error && <div className="auth-error" role="alert">{error}</div>}
-          <button className="auth-submit" type="submit" disabled={loading}>
-            <Boxes size={18} /> {loading ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
-          </button>
-        </form>
+            <label>
+              Password
+              <span className="auth-password-wrap">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={isSignup ? 'new-password' : 'current-password'}
+                  required
+                  minLength={isSignup ? 8 : undefined}
+                  maxLength={128}
+                  value={form.password}
+                  onChange={(event) => setForm({ ...form, password: event.target.value })}
+                  placeholder={isSignup ? 'At least 8 characters' : 'Your password'}
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </span>
+            </label>
+            {error && (
+              <div className="auth-error" role="alert">
+                {error}
+              </div>
+            )}
+            <button className="auth-submit" type="submit" disabled={loading}>
+              {loading ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
+              <ArrowRight size={16} />
+            </button>
+          </form>
 
-        <p className="auth-footer">{isSignup ? 'Already have an account?' : 'New to WareFlow?'}{' '}
-          <button type="button" onClick={() => { setMode(isSignup ? 'login' : 'signup'); setError(''); }}>{isSignup ? 'Log in' : 'Create an account'}</button>
-        </p>
-        {onNavigateCompanyRegistration && <p className="auth-footer">Register a business? <button type="button" onClick={onNavigateCompanyRegistration}>Apply for a company workspace</button></p>}
-      </section>
+          <p className="auth-footer">
+            {isSignup ? 'Already have an account?' : 'New to WareFlow?'}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setMode(isSignup ? 'login' : 'signup');
+                setError('');
+              }}
+            >
+              {isSignup ? 'Log in' : 'Create an account'}
+            </button>
+          </p>
+          {onNavigateCompanyRegistration && (
+            <p className="auth-footer auth-footer-company">
+              Register a business?{' '}
+              <button type="button" onClick={onNavigateCompanyRegistration}>
+                Apply for a company workspace
+              </button>
+            </p>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

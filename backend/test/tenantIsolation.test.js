@@ -162,6 +162,15 @@ describe('company tenant context', () => {
     expect(record).toMatchObject({ ownerId: userA, companyId: companyA });
   });
 
+  test('warehouse ownership is assigned before required-field validation', async () => {
+    const warehouse = new WarehouseModel({
+      ownerId: userB, companyId: companyB, name: 'Mumbai Warehouse', code: 'MUM-01'
+    });
+    await runWithAuth({ id: userA, role: 'staff', companyId: companyA }, () => warehouse.validate());
+    expect(String(warehouse.ownerId)).toBe(userA);
+    expect(String(warehouse.companyId)).toBe(companyA);
+  });
+
   test('legacy records cannot be created under a caller-supplied company', () => {
     const record = { ownerId: userB, companyId: companyB };
     assignTenantFields(record, { id: userA, legacyOwnerId: userA, role: 'staff' }, { isNew: true, schema: ItemModel.schema });

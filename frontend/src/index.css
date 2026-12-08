@@ -1,13 +1,313 @@
-
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap");
 @import "tailwindcss";
 
-* {
+:root {
+  /* Reference-Aligned Typography System */
+  --font-heading: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+
+  --line-tight: 1.2;
+  --line-snug: 1.3;
+  --line-ui: 1.4;
+  --line-normal: 1.5;
+  --line-relaxed: 1.6;
+
+  /* Compatibility Typography Tokens */
+  --wf-font-heading: var(--font-heading);
+  --wf-font-sans: var(--font-body);
+  --wf-font-mono: var(--font-mono);
+  --wf-text-xs: var(--text-xs);
+  --wf-text-sm: var(--text-sm);
+  --wf-text-base: var(--text-base);
+  --wf-text-lg: var(--text-lg);
+  --wf-text-xl: var(--text-xl);
+  --wf-text-2xl: var(--text-2xl);
+  --wf-text-3xl: var(--text-3xl);
+
+  /* Core Brand & Surface Palette (matched to reference SaaS UI) */
+  --wf-sidebar: #111218;
+  --wf-sidebar-elevated: #1b1c26;
+  --wf-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --wf-sidebar-border: rgba(255, 255, 255, 0.08);
+  --wf-sidebar-text: #9da6bc;
+  --wf-sidebar-muted: #656e85;
+
+  --wf-workspace: #f5f6fb;
+  --wf-card: #ffffff;
+  --wf-card-subtle: #f8f9fc;
+  --wf-border: #e6e9f0;
+  --wf-border-strong: #d3dae6;
+
+  /* Text Hierarchy */
+  --wf-text: #121521;
+  --wf-text-secondary: #687387;
+  --wf-text-muted: #94a3b8;
+
+  /* Accent Colors */
+  --wf-blue: #3b82f6;
+  --wf-blue-hover: #2563eb;
+  --wf-blue-soft: #eff6ff;
+  --wf-blue-border: #dbeafe;
+
+  --wf-violet: #7c3aed;
+  --wf-violet-hover: #6d28d9;
+  --wf-violet-soft: #f3efff;
+  --wf-violet-border: #e4dcff;
+
+  --wf-pink: #f43f8e;
+  --wf-pink-soft: #fdf2f8;
+  --wf-pink-border: #fce7f3;
+
+  --wf-amber-card: #fde047;
+  --wf-amber-card-soft: #fef9c3;
+
+  --wf-success: #10b981;
+  --wf-success-dark: #059669;
+  --wf-success-soft: #ecfdf5;
+  --wf-success-border: #d1fae5;
+
+  --wf-warning: #f59e0b;
+  --wf-warning-dark: #d97706;
+  --wf-warning-soft: #fffbeb;
+  --wf-warning-border: #fef3c7;
+
+  --wf-danger: #ef4444;
+  --wf-danger-dark: #dc2626;
+  --wf-danger-soft: #fef2f2;
+  --wf-danger-border: #fee2e2;
+
+  /* Legacy compatibility aliases mapped to the new design system */
+  --wf-navy-950: #151522;
+  --wf-navy-900: #191a2a;
+  --wf-navy-800: #1f2033;
+  --wf-blue-700: #2563eb;
+  --wf-blue-600: #3b82f6;
+  --wf-blue-100: #eff6ff;
+  --wf-indigo-100: #f3efff;
+  --wf-violet-700: #7c3aed;
+  --wf-emerald-700: #059669;
+  --wf-emerald-100: #ecfdf5;
+  --wf-amber-700: #b45309;
+  --wf-amber-100: #fffbeb;
+  --wf-red-700: #dc2626;
+  --wf-red-100: #fef2f2;
+  --wf-ink: #172033;
+  --wf-muted: #718096;
+  --wf-line: #e7eaf0;
+  --wf-canvas: #f4f6fb;
+  --wf-surface: #ffffff;
+
+  /* Spacing Scale */
+  --wf-space-1: 4px;
+  --wf-space-2: 8px;
+  --wf-space-3: 12px;
+  --wf-space-4: 16px;
+  --wf-space-5: 20px;
+  --wf-space-6: 24px;
+  --wf-space-8: 32px;
+
+  /* Radii */
+  --wf-radius-xs: 6px;
+  --wf-radius-sm: 8px;
+  --wf-radius-md: 12px;
+  --wf-radius-lg: 16px;
+  --wf-radius-xl: 20px;
+  --wf-radius-pill: 9999px;
+
+  /* Shadows */
+  --wf-shadow-xs: 0 1px 2px rgba(23, 32, 51, 0.04);
+  --wf-shadow-sm: 0 2px 8px rgba(23, 32, 51, 0.04), 0 1px 2px rgba(23, 32, 51, 0.03);
+  --wf-shadow-md: 0 10px 28px rgba(23, 32, 51, 0.07), 0 2px 6px rgba(23, 32, 51, 0.04);
+  --wf-shadow-lg: 0 22px 54px rgba(21, 21, 34, 0.16), 0 6px 16px rgba(21, 21, 34, 0.08);
+  --wf-focus-ring: 0 0 0 3px rgba(59, 130, 246, 0.18);
+
+  /* Transitions */
+  --wf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wf-transition-fast: 150ms var(--wf-ease);
+  --wf-transition: 200ms var(--wf-ease);
+  --wf-transition-slow: 280ms var(--wf-ease);
+
+  font-family: var(--font-body);
+  color: var(--wf-text);
+  background: var(--wf-workspace);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
 body {
-  font-family: Arial, sans-serif;
-  background: #f5f7fb;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  font-weight: 400;
+  line-height: var(--line-normal);
+  letter-spacing: 0;
+  color: var(--wf-text);
+  background: var(--wf-workspace);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: var(--line-tight);
+}
+
+h1 {
+  font-size: var(--text-3xl);
+  font-weight: 700;
+  line-height: var(--line-tight);
+  letter-spacing: -0.8px;
+}
+
+h2 {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: var(--line-snug);
+  letter-spacing: -0.5px;
+}
+
+h3 {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: var(--line-ui);
+  letter-spacing: -0.3px;
+}
+
+h4 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--line-ui);
+  letter-spacing: 0;
+}
+
+p {
+  line-height: var(--line-normal);
+  letter-spacing: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-body);
+}
+
+button {
+  font-weight: 600;
+  line-height: var(--line-ui);
+  letter-spacing: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+label {
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--line-ui);
+  letter-spacing: 0;
+}
+
+table {
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  line-height: var(--line-normal);
+}
+
+th {
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--line-ui);
+  letter-spacing: 0.5px;
+}
+
+td {
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: var(--line-normal);
+  letter-spacing: 0;
+}
+
+/* Exclusive Monospace Identifiers */
+.sku,
+.product-code,
+.warehouse-id,
+.bin-location,
+.transaction-id,
+.order-reference,
+.serial-number,
+.wf-mono-id {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: var(--line-normal);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  h1 {
+    font-size: 24px;
+    letter-spacing: -0.5px;
+  }
+
+  h2 {
+    font-size: 20px;
+    letter-spacing: -0.3px;
+  }
+}
+
+::selection {
+  color: var(--wf-text);
+  background: rgba(139, 92, 246, 0.18);
+}
+
+:focus-visible {
+  outline: 2px solid var(--wf-blue);
+  outline-offset: 2px;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }

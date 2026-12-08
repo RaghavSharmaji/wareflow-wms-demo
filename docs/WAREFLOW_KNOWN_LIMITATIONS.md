@@ -27,7 +27,6 @@ This list reflects the current repository source and the verification run on 202
 - JWTs are stored in browser localStorage. This is a known XSS token-exposure risk; moving to HttpOnly cookies needs a coordinated CSRF/session design, so it was not changed as part of this readiness pass.
 - The app-level migration write-freeze coordinates app instances only. Direct MongoDB/Compass scripts and unrelated services require separate operational write controls.
 - Index audit tooling is read-only and was not run against a database in this task. Required physical index state is therefore unverified. The deployment plan notes Mongoose index auto-creation must be reviewed before a controlled rollout.
-- The project contains a legacy duplicate `backend/frontend/` tree. Use the root `frontend/` as canonical; the duplicate was not removed.
 - No demo seed script exists. Prepare fictional disposable-company records manually before evaluation.
 
 ## Staging/live-demo gate

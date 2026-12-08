@@ -5,7 +5,7 @@ WareFlow is a React and Vite frontend backed by a Node.js, Express, Mongoose, an
 ## Repository layout
 
 - `backend/` — Express API, Mongoose models, middleware, services, scripts, and Jest tests.
-- `frontend/` — canonical React/Vite application. `backend/frontend/` is a legacy duplicate; use the root `frontend/` for development and builds.
+- `frontend/` — the React/Vite application. Run frontend development and builds from this folder.
 - `docs/` — local MongoDB setup, user and demo guides, architecture, test results, limitations, and readiness audit.
 
 ## Prerequisites
@@ -74,6 +74,7 @@ Replica-set integration tests are opt-in and write only to the dedicated databas
 - [User guide](docs/WAREFLOW_USER_GUIDE.md) explains normal and Super Admin workspaces.
 - [10–15 minute demo guide](docs/WAREFLOW_DEMO_GUIDE.md) lists prerequisites and a scripted inbound/outbound scenario.
 - [Architecture](docs/WAREFLOW_ARCHITECTURE.md) describes modules and record relationships observed in the source.
+- [Entity relationship diagram](docs/WAREFLOW_ER_DIAGRAM.md) shows the current Mongoose entities and workflow links.
 - [Test report](docs/WAREFLOW_TEST_REPORT.md) records the actual local verification run and skipped checks.
 - [Known limitations](docs/WAREFLOW_KNOWN_LIMITATIONS.md) distinguishes deferred work and live database gaps.
 - [Evaluation readiness audit](docs/WAREFLOW_EVALUATION_READINESS_AUDIT.md) contains the original audit and a dated follow-up.

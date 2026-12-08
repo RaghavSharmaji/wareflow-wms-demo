@@ -1,29 +1,55 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Save, Users } from 'lucide-react';
+import { Save, Shield, UserCheck, Users, Warehouse } from 'lucide-react';
 import api, { getApiError } from '../api';
+import { KpiStatCard, PageHeader, StatusBadge } from '../components/ui';
+import './Team.css';
+
+const roleOptions = [
+  { value: 'company_admin', label: 'Company Admin' },
+  { value: 'warehouse_manager', label: 'Warehouse Manager' },
+  { value: 'warehouse_staff', label: 'Warehouse Staff' },
+  { value: 'auditor', label: 'Auditor (read only)' },
+];
+
+const emptyEmployeeForm = {
+  email: '',
+  role: 'warehouse_staff',
+  assignedWarehouseIds: [],
+  reason: '',
+};
 
 export default function Team({ companyId, permissionCatalog = [] }) {
   const [members, setMembers] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState({});
   const [reason, setReason] = useState('');
+  const [employeeForm, setEmployeeForm] = useState(emptyEmployeeForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [addingEmployee, setAddingEmployee] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const selected = members.find((member) => member.user?.id === selectedId) || null;
   const permissions = useMemo(() => [...new Set(permissionCatalog)].sort(), [permissionCatalog]);
+  const canManageUsers = permissionCatalog.includes('users.manage');
 
   const loadMembers = async () => {
     if (!companyId) return;
     setLoading(true);
     setError('');
     try {
-      const { data } = await api.get(`/companies/${companyId}/members`);
-      const rows = data.data || [];
+      const [membersResponse, warehousesResponse] = await Promise.all([
+        api.get(`/companies/${companyId}/members`),
+        api.get('/warehouses'),
+      ]);
+      const rows = membersResponse.data.data || [];
       setMembers(rows);
-      setSelectedId((current) => rows.some((member) => member.user?.id === current) ? current : '');
+      setWarehouses(warehousesResponse.data.data || []);
+      setSelectedId((current) =>
+        rows.some((member) => member.user?.id === current) ? current : ''
+      );
     } catch (requestError) {
       setError(getApiError(requestError));
     } finally {
@@ -31,14 +57,20 @@ export default function Team({ companyId, permissionCatalog = [] }) {
     }
   };
 
-  useEffect(() => { loadMembers(); }, [companyId]);
+  useEffect(() => {
+    loadMembers();
+  }, [companyId]);
 
   useEffect(() => {
     if (!selected) {
       setDraft({});
       return;
     }
-    setDraft(Object.fromEntries((selected.permissionOverrides || []).map((row) => [row.permission, row.effect])));
+    setDraft(
+      Object.fromEntries(
+        (selected.permissionOverrides || []).map((row) => [row.permission, row.effect])
+      )
+    );
     setReason('');
   }, [selectedId, members]);
 
@@ -52,12 +84,17 @@ export default function Team({ companyId, permissionCatalog = [] }) {
       .filter(([, effect]) => effect === 'allow' || effect === 'deny')
       .map(([permission, effect]) => ({ permission, effect }));
     try {
-      const { data } = await api.patch(`/companies/${companyId}/members/${selected.user.id}/permissions`, {
-        expectedRevision: selected.revision,
-        reason: reason.trim(),
-        permissionOverrides,
-      });
-      setMembers((current) => current.map((member) => member.user?.id === selected.user.id ? data.data : member));
+      const { data } = await api.patch(
+        `/companies/${companyId}/members/${selected.user.id}/permissions`,
+        {
+          expectedRevision: selected.revision,
+          reason: reason.trim(),
+          permissionOverrides,
+        }
+      );
+      setMembers((current) =>
+        current.map((member) => (member.user?.id === selected.user.id ? data.data : member))
+      );
       setNotice('Permission overrides saved and audited.');
       setReason('');
     } catch (requestError) {
@@ -67,55 +104,311 @@ export default function Team({ companyId, permissionCatalog = [] }) {
     }
   };
 
+  const addEmployee = async (event) => {
+    event.preventDefault();
+    if (!companyId || addingEmployee) return;
+    const email = employeeForm.email.trim().toLowerCase();
+    const warehouseScoped = employeeForm.role !== 'company_admin';
+    if (warehouseScoped && employeeForm.assignedWarehouseIds.length === 0) {
+      setError('Choose at least one warehouse for this role.');
+      return;
+    }
+    if (!employeeForm.reason.trim()) {
+      setError('Enter a reason for adding this employee.');
+      return;
+    }
+
+    setAddingEmployee(true);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.post(`/companies/${companyId}/members`, {
+        email,
+        role: employeeForm.role,
+        assignedWarehouseIds: employeeForm.assignedWarehouseIds,
+        reason: employeeForm.reason.trim(),
+      });
+      setMembers((current) => [data.data, ...current]);
+      setEmployeeForm(emptyEmployeeForm);
+      setNotice(`${data.data.user?.name || email} was added to the company.`);
+    } catch (requestError) {
+      setError(getApiError(requestError));
+    } finally {
+      setAddingEmployee(false);
+    }
+  };
+
+  const toggleWarehouse = (warehouseId) => {
+    setEmployeeForm((current) => ({
+      ...current,
+      assignedWarehouseIds: current.assignedWarehouseIds.includes(warehouseId)
+        ? current.assignedWarehouseIds.filter((id) => id !== warehouseId)
+        : [...current.assignedWarehouseIds, warehouseId],
+    }));
+  };
+
+  const activeMembers = members.filter((m) => m.status === 'active').length;
+  const adminCount = members.filter((m) => m.role === 'company_admin').length;
+
   return (
     <section className="team-page">
-      <div className="page-heading">
-        <div><h1>Employees and roles</h1><p>Review active company memberships and set explicit permission overrides.</p></div>
+      <PageHeader
+        eyebrow="ACCESS CONTROL"
+        title="Employees and Roles"
+        subtitle="Manage active company memberships, warehouse assignments, and explicit permission overrides."
+      />
+
+      {error && (
+        <div className="data-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="data-success" role="status">
+          {notice}
+        </div>
+      )}
+
+      <div className="management-stats">
+        <KpiStatCard
+          title="Company Members"
+          value={members.length}
+          subtitle={`${activeMembers} active memberships`}
+          icon={Users}
+          tone="blue"
+          loading={loading}
+        />
+        <KpiStatCard
+          title="Company Admins"
+          value={adminCount}
+          subtitle="Full tenant access"
+          icon={Shield}
+          tone="violet"
+          loading={loading}
+        />
+        <KpiStatCard
+          title="Assigned Warehouses"
+          value={warehouses.length}
+          subtitle="Available for staff scoping"
+          icon={Warehouse}
+          tone="emerald"
+          loading={loading}
+        />
       </div>
-      {error && <div className="data-error" role="alert">{error}</div>}
-      {notice && <div className="data-success" role="status">{notice}</div>}
-      {loading ? <div className="panel">Loading company members…</div> : (
+
+      {canManageUsers && (
+        <div className="panel team-add-panel">
+          <div className="team-add-heading">
+            <div>
+              <h3>
+                <UserCheck size={18} /> Add an employee
+              </h3>
+              <p>
+                The person must already have an active WareFlow account. This does not send an email
+                invitation.
+              </p>
+            </div>
+          </div>
+          <form className="team-add-form" onSubmit={addEmployee}>
+            <label>
+              Email address
+              <input
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="email"
+                value={employeeForm.email}
+                onChange={(event) =>
+                  setEmployeeForm((current) => ({ ...current, email: event.target.value }))
+                }
+                placeholder="employee@company.com"
+              />
+            </label>
+            <label>
+              Company role
+              <select
+                value={employeeForm.role}
+                onChange={(event) =>
+                  setEmployeeForm((current) => ({
+                    ...current,
+                    role: event.target.value,
+                    assignedWarehouseIds:
+                      event.target.value === 'company_admin' ? [] : current.assignedWarehouseIds,
+                  }))
+                }
+              >
+                {roleOptions.map((role) => (
+                  <option key={role.value} value={role.value}>
+                    {role.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {employeeForm.role !== 'company_admin' && (
+              <fieldset className="team-warehouse-choices">
+                <legend>Assigned warehouses</legend>
+                {warehouses.map((warehouse) => (
+                  <label key={warehouse._id}>
+                    <input
+                      type="checkbox"
+                      checked={employeeForm.assignedWarehouseIds.includes(String(warehouse._id))}
+                      onChange={() => toggleWarehouse(String(warehouse._id))}
+                    />
+                    <span>
+                      {warehouse.name} <small className="warehouse-id">({warehouse.code})</small>
+                    </span>
+                  </label>
+                ))}
+                {!warehouses.length && (
+                  <p>Create an active warehouse before adding a warehouse-scoped employee.</p>
+                )}
+              </fieldset>
+            )}
+            <label className="team-add-reason">
+              Reason for adding this employee
+              <input
+                required
+                maxLength={500}
+                value={employeeForm.reason}
+                onChange={(event) =>
+                  setEmployeeForm((current) => ({ ...current, reason: event.target.value }))
+                }
+                placeholder="For example: Assigned to receiving at Mumbai Warehouse"
+              />
+            </label>
+            <button
+              className="primary-btn"
+              type="submit"
+              disabled={
+                addingEmployee ||
+                loading ||
+                (employeeForm.role !== 'company_admin' &&
+                  (!warehouses.length || !employeeForm.assignedWarehouseIds.length))
+              }
+            >
+              <Users size={16} /> {addingEmployee ? 'Adding…' : 'Add employee'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="panel">Loading company members…</div>
+      ) : (
         <div className="panel team-panel">
-          <h3><Users size={18} /> Company members</h3>
+          <div className="team-panel-head">
+            <h3>
+              <Users size={18} /> Company members
+            </h3>
+            <p>{members.length} member records</p>
+          </div>
           <div className="table-wrapper">
             <table>
-              <thead><tr><th>EMPLOYEE</th><th>ROLE</th><th>STATUS</th><th>WAREHOUSE ASSIGNMENTS</th><th>PERMISSIONS</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>EMPLOYEE</th>
+                  <th>ROLE</th>
+                  <th>STATUS</th>
+                  <th>WAREHOUSE ASSIGNMENTS</th>
+                  <th>PERMISSIONS</th>
+                </tr>
+              </thead>
               <tbody>
                 {members.map((member) => (
                   <tr key={member.user?.id || member.id}>
-                    <td><strong>{member.user?.name || member.user?.email || 'Unavailable account'}</strong><small>{member.user?.email || member.user?.id}</small></td>
-                    <td>{member.role.replaceAll('_', ' ')}</td>
-                    <td>{member.status}</td>
-                    <td>{member.assignedWarehouseIds?.length ? member.assignedWarehouseIds.length : 'Company-wide'}</td>
-                    <td><button type="button" className="text-btn" disabled={!member.user?.id || member.status !== 'active'} onClick={() => setSelectedId(member.user.id)}>Configure</button></td>
+                    <td>
+                      <strong>
+                        {member.user?.name || member.user?.email || 'Unavailable account'}
+                      </strong>
+                      <small>{member.user?.email || member.user?.id}</small>
+                    </td>
+                    <td>
+                      <span className="wf-cat-pill">{member.role.replaceAll('_', ' ')}</span>
+                    </td>
+                    <td>
+                      <StatusBadge status={member.status} />
+                    </td>
+                    <td>
+                      {member.assignedWarehouseIds?.length
+                        ? `${member.assignedWarehouseIds.length} warehouse(s)`
+                        : 'Company-wide'}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="stock-action-btn"
+                        disabled={!member.user?.id || member.status !== 'active'}
+                        onClick={() => setSelectedId(member.user.id)}
+                      >
+                        Configure
+                      </button>
+                    </td>
                   </tr>
                 ))}
-                {!members.length && <tr><td colSpan="5" className="data-empty">No company members found.</td></tr>}
+                {!members.length && (
+                  <tr>
+                    <td colSpan="5" className="data-empty">
+                      No company members found.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {selected && <div className="panel team-permission-editor">
-        <div><h3>Permission overrides: {selected.user?.name || selected.user?.email}</h3><p>Role defaults apply unless a permission is explicitly allowed or denied. Deny overrides always take precedence.</p></div>
-        <form onSubmit={saveOverrides}>
-          <div className="team-permission-grid">
-            {permissions.map((permission) => (
-              <label key={permission}>
-                <span>{permission}</span>
-                <select value={draft[permission] || ''} onChange={(event) => setDraft((current) => ({ ...current, [permission]: event.target.value }))}>
-                  <option value="">Use role default</option>
-                  <option value="allow">Allow</option>
-                  <option value="deny">Deny</option>
-                </select>
-              </label>
-            ))}
+      {selected && (
+        <div className="panel team-permission-editor">
+          <div className="team-editor-head">
+            <div>
+              <h3>Permission overrides: {selected.user?.name || selected.user?.email}</h3>
+              <p>
+                Role defaults apply unless a permission is explicitly allowed or denied. Deny
+                overrides always take precedence.
+              </p>
+            </div>
           </div>
-          <label className="team-reason">Reason for this change<input required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Explain why this employee needs different access" /></label>
-          <div className="modal-actions"><button type="button" className="cancel-btn" onClick={() => setSelectedId('')}>Cancel</button><button type="submit" className="primary-btn" disabled={saving || !reason.trim()}><Save size={16} />{saving ? 'Saving…' : 'Save permissions'}</button></div>
-        </form>
-      </div>}
+          <form onSubmit={saveOverrides}>
+            <div className="team-permission-grid">
+              {permissions.map((permission) => (
+                <label key={permission}>
+                  <span>{permission}</span>
+                  <select
+                    value={draft[permission] || ''}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, [permission]: event.target.value }))
+                    }
+                  >
+                    <option value="">Use role default</option>
+                    <option value="allow">Allow</option>
+                    <option value="deny">Deny</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+            <label className="team-reason">
+              Reason for this change
+              <input
+                required
+                maxLength={500}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Explain why this employee needs different access"
+              />
+            </label>
+            <div className="modal-actions">
+              <button type="button" className="cancel-btn" onClick={() => setSelectedId('')}>
+                Cancel
+              </button>
+              <button type="submit" className="primary-btn" disabled={saving || !reason.trim()}>
+                <Save size={16} />
+                {saving ? 'Saving…' : 'Save permissions'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

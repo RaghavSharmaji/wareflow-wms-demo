@@ -241,7 +241,9 @@ function normalizeSlug(value) {
   return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 }
 
-const membershipRoles = ['company_admin', 'warehouse_manager', 'staff', 'auditor'];
+// Keep the legacy `staff` alias accepted for API compatibility. The Team UI uses
+// canonical roles for new assignments, including `warehouse_staff`.
+const membershipRoles = ['company_admin', 'warehouse_manager', 'warehouse_staff', 'staff', 'auditor'];
 const warehouseScopedMembershipRoles = ['warehouse_manager', 'warehouse_staff', 'staff', 'inventory_manager', 'procurement_manager', 'auditor'];
 const MAX_AUDIT_REASON_LENGTH = 500;
 

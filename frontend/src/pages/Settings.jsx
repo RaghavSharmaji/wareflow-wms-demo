@@ -1,13 +1,6 @@
-
 import { useState } from "react";
-import {
-  User,
-  Warehouse,
-  Bell,
-  Save,
-  RotateCcw,
-} from "lucide-react";
-
+import { User, Warehouse, Bell, Save, RotateCcw } from "lucide-react";
+import { PageHeader } from "../components/ui";
 import "./Settings.css";
 
 function Settings({ user }) {
@@ -77,23 +70,18 @@ function Settings({ user }) {
 
   return (
     <section className="settings-page">
-      <div className="page-heading settings-heading">
-        <div>
-          <h1>Settings</h1>
-          <p>Manage your account, warehouse preferences and notifications.</p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="WORKSPACE PREFERENCES"
+        title="Settings"
+        subtitle="Manage your account details, warehouse display preferences, and alert notifications."
+      />
 
-      {saved && (
-        <div className="settings-success">
-          Settings saved successfully!
-        </div>
-      )}
+      {saved && <div className="settings-success">Settings saved successfully!</div>}
 
       <div className="settings-card">
         <div className="settings-card-heading">
-          <div className="settings-icon">
-            <User size={20} />
+          <div className="settings-icon wf-tone-blue">
+            <User size={19} />
           </div>
           <div>
             <h3>Profile Settings</h3>
@@ -126,24 +114,19 @@ function Settings({ user }) {
 
           <div className="settings-field">
             <label>Role</label>
-            <input
-              type="text"
-              name="role"
-              value={profile.role}
-              readOnly
-            />
+            <input type="text" name="role" value={profile.role} readOnly />
           </div>
         </div>
       </div>
 
       <div className="settings-card">
         <div className="settings-card-heading">
-          <div className="settings-icon">
-            <Warehouse size={20} />
+          <div className="settings-icon wf-tone-violet">
+            <Warehouse size={19} />
           </div>
           <div>
             <h3>Warehouse Preferences</h3>
-            <p>Configure your warehouse information and preferences.</p>
+            <p>Configure your warehouse information and regional defaults.</p>
           </div>
         </div>
 
@@ -161,11 +144,7 @@ function Settings({ user }) {
 
           <div className="settings-field">
             <label>Currency</label>
-            <select
-              name="currency"
-              value={warehouse.currency}
-              onChange={handleWarehouseChange}
-            >
+            <select name="currency" value={warehouse.currency} onChange={handleWarehouseChange}>
               <option value="INR (₹)">INR (₹) - Indian Rupee</option>
               <option value="USD ($)">USD ($) - US Dollar</option>
               <option value="EUR (€)">EUR (€) - Euro</option>
@@ -174,11 +153,7 @@ function Settings({ user }) {
 
           <div className="settings-field">
             <label>Timezone</label>
-            <select
-              name="timezone"
-              value={warehouse.timezone}
-              onChange={handleWarehouseChange}
-            >
+            <select name="timezone" value={warehouse.timezone} onChange={handleWarehouseChange}>
               <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
               <option value="UTC">UTC</option>
               <option value="America/New_York">America/New York</option>
@@ -190,8 +165,8 @@ function Settings({ user }) {
 
       <div className="settings-card">
         <div className="settings-card-heading">
-          <div className="settings-icon">
-            <Bell size={20} />
+          <div className="settings-icon wf-tone-pink">
+            <Bell size={19} />
           </div>
           <div>
             <h3>Notification Preferences</h3>
@@ -239,9 +214,7 @@ function Settings({ user }) {
               <input
                 type="checkbox"
                 checked={notifications.emailNotifications}
-                onChange={() =>
-                  handleNotificationChange("emailNotifications")
-                }
+                onChange={() => handleNotificationChange("emailNotifications")}
               />
               <span className="settings-slider"></span>
             </label>
@@ -250,13 +223,13 @@ function Settings({ user }) {
       </div>
 
       <div className="settings-actions">
-        <button className="settings-reset-btn" onClick={handleReset}>
-          <RotateCcw size={16} />
+        <button type="button" className="wf-secondary-btn" onClick={handleReset}>
+          <RotateCcw size={15} />
           Reset
         </button>
 
-        <button className="settings-save-btn" onClick={handleSave}>
-          <Save size={16} />
+        <button type="button" className="primary-btn" onClick={handleSave}>
+          <Save size={15} />
           Save Changes
         </button>
       </div>

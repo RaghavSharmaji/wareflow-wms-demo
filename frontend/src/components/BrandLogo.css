@@ -1,0 +1,75 @@
+.wf-brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.wf-brand-logo img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+}
+
+/* White rounded framing on dark navigation panels so navy & dark copy remain crisp */
+.wf-brand-dark.wf-brand-full {
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 11px;
+  padding: 6px 10px;
+  box-shadow: 0 8px 20px rgba(7, 10, 24, 0.28);
+}
+
+.wf-brand-dark.wf-brand-mark {
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 11px;
+  padding: 4px;
+  box-shadow: 0 6px 16px rgba(7, 10, 24, 0.28);
+}
+
+/* Seamless sizing on light/white surfaces */
+.wf-brand-light.wf-brand-full {
+  background: transparent;
+}
+
+.wf-brand-light.wf-brand-mark {
+  background: #ffffff;
+  border: 1px solid var(--wf-border);
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: var(--wf-shadow-xs);
+}
+
+/* Full horizontal logo sizes (intrinsic ratio ~4.96:1 — height: auto prevents distortion) */
+.wf-brand-full.wf-brand-sm img {
+  width: 152px;
+}
+
+.wf-brand-full.wf-brand-md img {
+  width: 186px;
+}
+
+.wf-brand-full.wf-brand-lg img {
+  width: 236px;
+}
+
+/* Square emblem mark sizes */
+.wf-brand-mark.wf-brand-sm img {
+  width: 34px;
+  height: 34px;
+}
+
+.wf-brand-mark.wf-brand-md img {
+  width: 40px;
+  height: 40px;
+}
+
+.wf-brand-mark.wf-brand-lg img {
+  width: 50px;
+  height: 50px;
+}

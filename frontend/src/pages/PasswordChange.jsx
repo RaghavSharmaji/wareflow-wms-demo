@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api, { getApiError } from '../api';
+import { BrandLogo } from '../components/BrandLogo';
 import './PasswordChange.css';
 
 export default function PasswordChange({ session, onUpdated, onLogout }) {
@@ -23,7 +24,7 @@ export default function PasswordChange({ session, onUpdated, onLogout }) {
   }
 
   return <main className="password-change-page"><form onSubmit={submit} className="password-change-card">
-    <div className="password-change-mark">WF</div><p className="password-change-eyebrow">ACCOUNT SECURITY</p>
+    <div className="password-change-brand"><BrandLogo variant="full" surface="light" size="md" /></div><p className="password-change-eyebrow">ACCOUNT SECURITY</p>
     <h1>Update your password</h1><p className="password-change-copy">An administrator issued a temporary password. Choose a new password to continue.</p>
     {error && <div className="password-change-error" role="alert">{error}</div>}
     <label>Temporary password<input required type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
