@@ -39,6 +39,7 @@ const purchaseOrderRoutes = require('./routes/purchaseOrder.routes');
 const grnRoutes = require('./routes/grn.routes');
 const customerRoutes = require('./routes/customer.routes');
 const shipmentRoutes = require('./routes/shipment.routes');
+const razorpayWebhookRoutes = require('./routes/razorpayWebhook.routes');
 
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
   .split(',').map(origin => origin.trim()).filter(Boolean);
@@ -48,6 +49,9 @@ app.use(cors({
     return callback(new Error('This web origin is not allowed by CORS'));
   }
 }));
+// Keep the original request bytes for signature verification; this route must
+// run before the general JSON parser. The event inbox is the only side effect.
+app.use('/api/webhooks/razorpay', express.raw({ type: 'application/json', limit: '1mb' }), migrationWriteFreeze, razorpayWebhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 // Every HTTP mutation shares a MongoDB-backed lease with the migration runner.
 // This covers company membership changes as well as warehouse operations and
@@ -112,6 +116,7 @@ async function start() {
     throw new Error('SECRET_OR_KEY is required. Set a private random value in backend/.env.');
   }
   await mongoose.connect(mongoUri);
+  await require('./model/RazorpayWebhookEvent').createIndexes();
   const startupLease = await acquireApplicationWriteLease(mongoose.connection.db);
   if (!startupLease) throw new Error('Startup is blocked because a company migration currently holds the application write freeze. Retry after maintenance completes.');
   try {
