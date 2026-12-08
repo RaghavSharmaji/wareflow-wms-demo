@@ -10,6 +10,9 @@ The opt-in tests require loopback hosts and separate database names:
 
 - `wareflow_phase3_m3_test` via `WAREFLOW_M3_TEST_URI`
 - `wareflow_ticket_test` via `WAREFLOW_TICKET_TEST_URI`
+- `wareflow_company_registration_test` via `WAREFLOW_COMPANY_REGISTRATION_TEST_URI`
+- `wareflow_inventory_report_test` via `WAREFLOW_INVENTORY_REPORT_TEST_URI`
+- `wareflow_authorization_test` via `WAREFLOW_AUTHORIZATION_TEST_URI`
 
 The integration test files do not verify the replica-set name in code; use `wareflowTest` here to match the recorded verification and set the URI `replicaSet` option. MongoDB transactions require a replica set or sharded cluster; a standalone `mongod` is not sufficient for WareFlow's multi-document transactional workflows. MongoDB documents how to initialize a replica set and inspect it with `rs.status()` and `rs.conf()` in its [replica-set setup guide](https://www.mongodb.com/docs/manual/tutorial/deploy-replica-set/). For the reproducible baseline, select MongoDB Community Server **9.0.4**, Windows x64, from the [official download page](https://www.mongodb.com/try/download/community); follow the [MongoDB 9.0 Windows installation guide](https://www.mongodb.com/docs/v9.0/tutorial/install-mongodb-on-windows/). Install [`mongosh`](https://www.mongodb.com/docs/mongodb-shell/install/) separately from MongoDB Server.
 
@@ -144,7 +147,7 @@ These focused tests mock transaction/session behavior. They are useful for servi
 
 ## 9. Run opt-in replica-set integration tests
 
-Only use the newly created local data directory and the healthy `wareflowTest` replica set above. Both test files reject a non-loopback host and require the expected dedicated database name. The tests create fixture users, companies, memberships, warehouses, inventory/orders and related records; cleanup deletes the test fixtures by their generated IDs. `Model.init()` may create declared indexes in these test databases. The suites do not drop databases. Keep these database names separate from `wms_f` and from any real/shared database.
+Only use the newly created local data directory and the healthy `wareflowTest` replica set above. Each opt-in suite rejects a non-loopback host and requires its expected dedicated database name. The tests create fictional fixture users, companies, memberships, warehouses, inventory/orders and related records; cleanup deletes test fixtures by generated IDs. `Model.init()` may create declared indexes in these test databases. The suites do not drop databases. Keep these database names separate from `wms_f` and from any real/shared database.
 
 In a fresh PowerShell window, from the backend directory, run one suite at a time:
 
@@ -162,7 +165,23 @@ npm test -- --runInBand test/ticketFulfillment.integration.test.js
 Remove-Item Env:WAREFLOW_TICKET_TEST_URI
 ```
 
-The test files also check that the URI database name contains the exact expected identifier and that the hostname is `127.0.0.1`, `localhost`, or `::1`. Do not set either variable to Atlas, staging, production, or your normal `wms_f` database. If a test fails before its cleanup runs, inspect only the dedicated disposable test database and clean up the generated test fixtures before reuse; do not run broad `deleteMany({})` or database-drop commands against a shared database.
+Run the company registration, inventory reporting, and persisted authorization suites the same way, using their own database name and URI variable:
+
+```powershell
+$env:WAREFLOW_COMPANY_REGISTRATION_TEST_URI = 'mongodb://127.0.0.1:27018/wareflow_company_registration_test?replicaSet=wareflowTest'
+npm test -- --runInBand test/companyRegistration.integration.test.js
+Remove-Item Env:WAREFLOW_COMPANY_REGISTRATION_TEST_URI
+
+$env:WAREFLOW_INVENTORY_REPORT_TEST_URI = 'mongodb://127.0.0.1:27018/wareflow_inventory_report_test?replicaSet=wareflowTest'
+npm test -- --runInBand test/inventoryReporting.integration.test.js
+Remove-Item Env:WAREFLOW_INVENTORY_REPORT_TEST_URI
+
+$env:WAREFLOW_AUTHORIZATION_TEST_URI = 'mongodb://127.0.0.1:27018/wareflow_authorization_test?replicaSet=wareflowTest'
+npm test -- --runInBand test/authorizationAccess.integration.test.js
+Remove-Item Env:WAREFLOW_AUTHORIZATION_TEST_URI
+```
+
+The test files also check that the URI database name contains the exact expected identifier and that the hostname is `127.0.0.1`, `localhost`, or `::1`. Do not set any test variable to Atlas, staging, production, or your normal `wms_f` database. If a test fails before its cleanup runs, inspect only its dedicated disposable test database and clean up the generated test fixtures before reuse; do not run broad `deleteMany({})` or database-drop commands against a shared database.
 
 ## 10. Stop the local MongoDB process safely
 

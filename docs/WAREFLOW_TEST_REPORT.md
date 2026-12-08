@@ -7,34 +7,36 @@
 
 | Check | Result | Details |
 | --- | --- | --- |
-| `backend: npm test -- --runInBand` | Passed | 15 suites passed, 4 suites skipped; 306 tests passed, 18 skipped, 324 total, 0 failed. |
+| `backend: npm test -- --runInBand` | Passed | 15 suites passed, 5 suites skipped; 306 tests passed, 20 skipped, 326 total, 0 failed. |
 | `frontend: npm run lint` | Passed with warnings | Exit code 0; no lint errors. Oxlint reports existing React effect/dependency warnings across Team, Products, Purchase Orders, Receiving, Super Admin Dashboard, and App. |
 | `frontend: npm run build` | Passed | Vite transformed 2,176 modules and produced a production bundle. |
 | `backend: npm test -- --runInBand test/roleActionMatrix.test.js test/tenantIsolation.test.js test/procurementPermissions.test.js` | Passed | 35 tests passed, including seven role/action cases and cross-company/unassigned-warehouse request-context denials. |
 | Responsive Chromium harness (`node .tmp/wareflow_mobile_smoke.cjs`) | Passed | 320, 375, and 768 px checks for navigation, profile and notification menus, Inventory/Products tables, and the New Product dialog. Temporary harness and screenshots were removed. |
 | `git diff --check` | Passed | No whitespace errors. Git emitted line-ending conversion notices for existing edited files. |
 | Frontend automated tests | Not configured | `frontend/package.json` has no test script and no frontend test directory was found. |
-| Opt-in replica-set suites | Passed | Company registration (3), membership transactions (5), ticket fulfillment (8), and inventory reporting/dispatch replay (2): 18 tests passed against disposable local replica-set databases. |
+| Opt-in replica-set suites | Passed | Company registration (3), membership transactions (5), ticket fulfillment (8), inventory reporting/dispatch replay (2), and persisted authorization (2): 20 tests passed against disposable local replica-set databases. |
 | Browser smoke | Passed for inbound/outbound and responsive viewports | Inventory and Reports agreed after inbound; dispatch and delivery deducted once. Mobile viewport checks at 320, 375, and 768 px passed after fixing header/popover overlap and dialog positioning; details below. |
-| Role/action API matrix | Passed for authorization middleware | Seven-role allow/deny matrix exercised through HTTP requests with fictional request contexts. Cross-company and unassigned-warehouse selection were denied by the real tenant-context middleware with mocked fixture records; this was not a database-backed API run. |
+| Role/action API matrix | Passed | Seven roles checked at the middleware level with mocked request contexts and again through real routes with persisted disposable-database records; details and coverage limits below. |
 
 ## Test type and coverage
 
-The 306 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Four opt-in integration suites are skipped by the regular run; they were run separately against disposable local replica-set databases.
+The 306 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Five opt-in integration suites are skipped by the regular run; they were run separately against disposable local replica-set databases.
 
-Four replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all four successfully:
+Five replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all five successfully:
 
 - `backend/test/companyRegistration.integration.test.js` — three tests passed.
 - `backend/test/membershipTransaction.integration.test.js` — five tests passed.
 - `backend/test/ticketFulfillment.integration.test.js` — eight tests passed.
 - `backend/test/inventoryReporting.integration.test.js` — two tests passed. Verifies 9 available, 1 quarantined, scoped report totals and expected inbound movements, plus one-time dispatch and delivery replay behavior.
+- `backend/test/authorizationAccess.integration.test.js` — two tests passed against a separate disposable local replica set. Exercises persisted company memberships, seven role types, assigned/unassigned and cross-company warehouse access, legacy owner scoping, real Express routes, and verifies denied requests leave fixture records unchanged.
 
-During the ordinary test run, these four suites were skipped because the opt-in environment variables were not configured:
+During the ordinary test run, these five suites were skipped because their opt-in environment variables were not configured:
 
 - `backend/test/membershipTransaction.integration.test.js` — five live replica-set tests, gated by `WAREFLOW_M3_TEST_URI` and a loopback-only `wareflow_phase3_m3_test` database.
 - `backend/test/ticketFulfillment.integration.test.js` — eight live replica-set tests, gated by `WAREFLOW_TICKET_TEST_URI` and a loopback-only `wareflow_ticket_test` database.
 - `backend/test/companyRegistration.integration.test.js` — three live replica-set tests, gated by `WAREFLOW_COMPANY_REGISTRATION_TEST_URI` and a loopback-only `wareflow_company_registration_test` database.
 - `backend/test/inventoryReporting.integration.test.js` — two live replica-set tests, gated by `WAREFLOW_INVENTORY_REPORT_TEST_URI` and a loopback-only `wareflow_inventory_report_test` database.
+- `backend/test/authorizationAccess.integration.test.js` — two live replica-set tests, gated by `WAREFLOW_AUTHORIZATION_TEST_URI` and a loopback-only `wareflow_authorization_test` database.
 
 There is no live replica-set integration suite for the complete modern PO/GRN/inspection/putaway transaction flow. The new live suite verifies persisted inventory/report aggregation and outbound dispatch/delivery idempotency, but it does not exercise the entire inbound workflow end to end through those services.
 
@@ -52,7 +54,21 @@ There is no live replica-set integration suite for the complete modern PO/GRN/in
 | Legacy Staff | Product creation in legacy owner scope (201) | Inventory adjustment (403) |
 | Auditor | Inventory read (200) | Inventory adjustment (403) |
 
-An HTTP harness around the real `tenantContext` middleware returned 403 `COMPANY_MEMBERSHIP_REQUIRED` when a user selected an unassigned company and 403 `WAREHOUSE_ACCESS_DENIED` for an unassigned warehouse. Its membership/company records were mocked fixture rows. The checks cover authorization guards and tenant-context selection; they do not execute these actions against the live application routes or persisted tenant data. The separate disposable-replica integration results above remain the database-backed evidence for inventory reporting and dispatch/delivery replay.
+The middleware harness above still uses mocked company and membership rows. The new persisted integration suite adds a separate live-route check against saved users, memberships, companies, warehouses, items, and pallets:
+
+| Role | Persisted allowed action | Denied action |
+| --- | --- | --- |
+| Company Admin | Inventory route (authorized; empty adjustment rejected by validation) | Platform administration (403) |
+| Warehouse Manager | Inventory route (authorized; empty adjustment rejected by validation) | Purchase-order creation (403) |
+| Inventory Manager | Inventory route (authorized; empty adjustment rejected by validation) | GRN receiving (403) |
+| Procurement Manager | Purchase-order route (authorized; incomplete request rejected by validation) | Inventory adjustment (403) |
+| Warehouse Staff | GRN route (authorized; incomplete request rejected by validation) | Inventory adjustment (403) |
+| Auditor | Inventory read (200) | Inventory adjustment (403) |
+| Legacy Staff | Product route (authorized; incomplete request rejected by validation) | Inventory adjustment (403) |
+
+For each membership role, records in an assigned warehouse were visible and the foreign company's SKU was absent. Non-admin roles were denied when selecting an unassigned warehouse; Company Admin could select the other warehouse inside its own company. A foreign warehouse ID returned a denial (403 for assigned-role checks, 404 for Company Admin's company-bound lookup), and selecting another company returned 403 `COMPANY_MEMBERSHIP_REQUIRED`. Legacy Staff saw its own un-migrated owner data and did not see company-owned data. Fixture snapshots confirmed denied actions and scope selections made no changes to pallets, items, memberships, purchase orders, receipts, or inventory operations.
+
+These checks cover representative persisted routes and boundaries. They do not attempt every endpoint or a complete inbound procurement workflow.
 
 ## Responsive browser checks (2026-12-08)
 
