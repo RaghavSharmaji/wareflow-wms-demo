@@ -3,7 +3,7 @@ const {
 } = require('../services/subscriptionService');
 
 describe('subscription plan fixtures', () => {
-  test('uses the provisional server-side caps and has no prices', () => {
+  test('uses the provisional server-side entitlement caps', () => {
     expect(PLANS).toEqual({
       pilot: { seats: 3, warehouses: 1, skus: 1000, orders: 500 },
       team: { seats: 10, warehouses: 3, skus: 10000, orders: 5000 },
@@ -50,6 +50,16 @@ describe('subscription plan fixtures', () => {
     expect(nextStatus(canceled, new Date(paidThroughAt.getTime() - 1))).toBe('active');
     expect(nextStatus(canceled, paidThroughAt)).toBe('read_only');
     expect(CANCELED_RETENTION_MS).toBe(30 * 24 * 60 * 60 * 1000);
+  });
+
+  test('monthly paid access enters renewal grace at expiry and then becomes read-only', () => {
+    const paidThroughAt = new Date('2026-03-01T00:00:00.000Z');
+    const graceEndsAt = new Date(paidThroughAt.getTime() + GRACE_MS);
+    const paid = { status: 'active', cancelAtPeriodEnd: false, paidThroughAt };
+    expect(nextStatus(paid, new Date(paidThroughAt.getTime() - 1))).toBe('active');
+    expect(nextStatus(paid, paidThroughAt)).toBe('past_due');
+    expect(nextStatus({ ...paid, status: 'past_due', graceEndsAt }, new Date(graceEndsAt.getTime() - 1))).toBe('past_due');
+    expect(nextStatus({ ...paid, status: 'past_due', graceEndsAt }, graceEndsAt)).toBe('read_only');
   });
 
   test('blocks an operation at the cap and permits one below it', () => {

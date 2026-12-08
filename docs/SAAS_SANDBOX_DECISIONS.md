@@ -1,6 +1,6 @@
 # WareFlow SaaS Sandbox Decisions
 
-**Status:** planning proposal for an India-first pilot. These choices do not enable production email, charge customers, or create cloud resources. Plan limits and lifecycle rules are provisional product decisions; prices, taxes, legal terms, and commercial launch approval remain open.
+**Status:** India-first pilot provider direction and monthly INR base prices approved for Test Mode checkout. This does not approve production payments, tax calculation/invoicing, legal terms, or cloud resources. Plan limits and lifecycle rules remain provisional.
 
 ## Provider choices
 
@@ -13,17 +13,25 @@
 
 References: [SES Mumbai endpoint and regional details](https://docs.aws.amazon.com/general/latest/gr/ses.html), [SES sandbox limits](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html), [Razorpay Test and Live modes](https://d6xcmfyh68wv8.cloudfront.net/docs/payments/dashboard/test-live-modes/), [Razorpay webhook testing and signatures](https://razorpay.com/docs/webhooks/validate-test/).
 
-## Provisional billing behavior
+## Approved prices and provisional billing behavior
 
-These rules are for designing and testing the subscription state machine. The API currently exposes only non-payable subscription status, usage, and scheduled cancellation. No customer-facing price is set, no plan checkout or self-service tier change is available, and verified payment activation is not implemented.
+The company owner approved monthly-only prices before applicable GST for the India-first pilot:
+
+| Plan | Monthly base price | Draft limits |
+| --- | ---: | --- |
+| Pilot | ₹999 | 3 seats, 1 warehouse, 1,000 active SKUs, 500 orders/month |
+| Team | ₹2,999 | 10 seats, 3 warehouses, 10,000 active SKUs, 5,000 orders/month |
+| Business | ₹6,999 | 25 seats, 10 warehouses, 50,000 active SKUs, 25,000 orders/month |
+
+All plans are monthly. There is no annual interval or discount. The 14-day trial is separate from paid Pilot. Checkout is implemented for Test Mode only and remains unavailable until explicit `rzp_test_` credentials are configured locally. The shown Test Mode amount is the approved base price; GST calculation and invoicing are not implemented.
 
 - Offer one 14-day trial per company, with no payment method required to start it. Starting another trial for the same company is not allowed.
-- Keep plan prices unset until the business owner approves the INR price, billing interval, tax display/invoicing rules, and applicable commercial terms. Do not create or present payable checkout amounts while prices are unset.
+- Keep the approved INR monthly base prices in the server-side catalog; never trust an amount supplied by the browser. Do not add annual pricing or discounts without a separate decision.
 - On trial expiry without a paid subscription, allow a 7-day grace period. After that, keep company data readable/exportable but block operational writes until a valid subscription is restored. Never delete company data automatically for a payment state change.
-- On a failed renewal, mark the subscription `past_due`, notify the Company Admin, and allow 7 days to resolve it. Then apply the same read-only/exportable access. Restore write access only after a verified successful payment event.
+- When paid-through expires without another captured monthly payment, move the subscription to `past_due` for 7 days, then to read-only/exportable access. Automated renewals and billing notifications are not implemented. Restore write access only after a verified captured-payment event.
 - Cancellation stops the next renewal; paid access remains through the already-paid period. Afterwards, retain read-only/export access for 30 days, then require an explicit, reviewed data-retention/deletion policy. Never delete automatically under this provisional rule.
 - Process provider events only after signature verification, deduplicate by provider event ID, and make state transitions idempotent. The browser must never grant entitlements based on its own payment result.
-- Use INR as the pilot billing currency target. Taxes, refunds, proration, invoices, grace-period messaging, and retention/deletion terms need business and legal review before a commercial launch.
+- Use INR as the pilot billing currency. The approved amounts are before applicable GST; tax rate/place-of-supply handling, invoices, refunds, proration, grace-period messaging, and retention/deletion terms need business and legal review before commercial launch.
 
 ## Proposed entitlements for test fixtures
 
@@ -47,8 +55,8 @@ When a limit is reached, block creating or restoring the resource that exceeds i
 ## Safe implementation sequence
 
 1. **Completed:** Build and verify invitation, email-verification, and password-recovery flows using fictional users, the local inbox catcher, and a disposable replica-set database. See [WareFlow Test Report](WAREFLOW_TEST_REPORT.md).
-2. **Implemented provisionally:** Use non-payable plan fixtures, a 14-day company trial, 7-day trial/renewal grace, cancellation at paid-through, and read-only retention behavior. Seat, warehouse, active-SKU, and company-local monthly order caps are enforced server-side. No checkout, payment amount, or customer payment activation exists yet.
-3. **Webhook intake completed separately:** verify signatures on raw request bytes and deduplicate by Razorpay event ID; the receiver records metadata only and does not activate access. After INR prices and billing intervals are explicitly approved, add Razorpay Test Mode checkout and process signed test events into the subscription state machine. Test success, failure, duplicate, replay, invalid signature, and delayed/out-of-order events. Keep checkout disabled and do not use Live credentials until then.
+2. **Implemented provisionally:** Enforce the trial, grace, cancellation, and usage limits server-side. Approved monthly plan prices are recorded in the billing catalog.
+3. **Implemented for Test Mode:** Company Admin checkout creates a server-priced INR order; checkout responses are signature-verified but do not activate access. A signed, deduplicated `payment.captured` webhook activates one month only when its order, amount, and currency match the stored order. Local replica-set tests mock the Razorpay Orders API and use synthetic signed events; they do not prove a Dashboard-configured Razorpay Test Mode transaction. Configure only local `rzp_test_` API keys and a Test Mode webhook secret for that provider pass. No Live keys or real charges.
 4. Evaluate SES in Mumbai separately after the local email adapter works; keep test recipients controlled until delivery settings and account access are reviewed.
 5. Prepare staging, monitoring, backup, and restore plans without provisioning or deploying resources until the launch operator approves a concrete deployment plan.
 
@@ -57,4 +65,4 @@ When a limit is reached, block creating or restoring the resource that exceeds i
 - Production Razorpay keys, real charges/refunds, live webhooks, or payment activation.
 - SES production access or real customer email campaigns.
 - AWS account changes, paid resources, DNS/domain changes, deployment, or production data migration.
-- Final pricing, tax/invoicing behavior, legal terms, retention period, or deletion schedule.
+- Tax calculation/invoicing behavior, annual pricing/discounts, legal terms, retention period, or deletion schedule.

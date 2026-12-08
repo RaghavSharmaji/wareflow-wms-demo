@@ -10,7 +10,13 @@ router.post('/', asyncHandler(async (req, res) => {
     signature: req.get('X-Razorpay-Signature'),
     eventId: req.get('x-razorpay-event-id')
   });
-  return res.status(200).json({ success: true, received: true, duplicate: result.duplicate });
+  return res.status(200).json({
+    success: true,
+    received: true,
+    duplicate: result.duplicate,
+    processed: Boolean(result.processed),
+    ...(result.ignored ? { ignored: true } : {})
+  });
 }));
 
 module.exports = router;

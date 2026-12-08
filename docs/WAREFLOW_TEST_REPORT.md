@@ -1,42 +1,50 @@
 # WareFlow Test and Quality Report
 
-**Run date:** 2026-12-08 (Asia/Calcutta)
-**Scope:** Current working tree, including browser smoke checks against a fresh, local disposable MongoDB replica set. No production connection or migration.
+**Run date:** 2026-12-09 (Asia/Calcutta)
+**Scope:** Current working tree, including local subscription checkout/webhook integration checks against fresh disposable MongoDB replica sets. No production connection or migration.
 
 ## Commands and results
 
 | Check | Result | Details |
 | --- | --- | --- |
-| `backend: npm test -- --runInBand` | Passed | 15 suites passed, 5 suites skipped; 306 tests passed, 20 skipped, 326 total, 0 failed. |
+| `backend: node node_modules/jest/bin/jest.js --runInBand --forceExit` | Passed | 18 suites passed, 9 opt-in suites skipped; 322 tests passed, 38 skipped, 360 total, 0 failed. |
 | `frontend: npm run lint` | Passed with warnings | Exit code 0; no lint errors. Oxlint reports existing React effect/dependency warnings across Team, Products, Purchase Orders, Receiving, Super Admin Dashboard, and App. |
-| `frontend: npm run build` | Passed | Vite transformed 2,176 modules and produced a production bundle. |
+| `frontend: npm run build` | Passed | Vite transformed 2,178 modules and produced a production bundle. |
 | `backend: npm test -- --runInBand test/roleActionMatrix.test.js test/tenantIsolation.test.js test/procurementPermissions.test.js` | Passed | 35 tests passed, including seven role/action cases and cross-company/unassigned-warehouse request-context denials. |
 | Responsive Chromium harness (`node .tmp/wareflow_mobile_smoke.cjs`) | Passed | 320, 375, and 768 px checks for navigation, profile and notification menus, Inventory/Products tables, and the New Product dialog. Temporary harness and screenshots were removed. |
 | `git diff --check` | Passed | No whitespace errors. Git emitted line-ending conversion notices for existing edited files. |
 | Frontend automated tests | Not configured | `frontend/package.json` has no test script and no frontend test directory was found. |
-| Opt-in replica-set suites | Passed | Company registration (3), membership transactions (5), ticket fulfillment (8), inventory reporting/dispatch replay (2), and persisted authorization (2): 20 tests passed against disposable local replica-set databases. |
+| Opt-in replica-set suites | Passed separately | Company registration (3), membership transactions (5), ticket fulfillment (8), inventory reporting/dispatch replay (2), persisted authorization (2), account flows (3), subscription entitlements (7), webhook intake (3), and billing checkout/event processing (5): 38 tests passed against disposable local replica-set databases. |
 | Browser smoke | Passed for inbound/outbound and responsive viewports | Inventory and Reports agreed after inbound; dispatch and delivery deducted once. Mobile viewport checks at 320, 375, and 768 px passed after fixing header/popover overlap and dialog positioning; details below. |
 | Role/action API matrix | Passed | Seven roles checked at the middleware level with mocked request contexts and again through real routes with persisted disposable-database records; details and coverage limits below. |
 
 ## Test type and coverage
 
-The 306 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Five opt-in integration suites are skipped by the regular run; they were run separately against disposable local replica-set databases.
+The 322 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Nine opt-in integration suites are skipped by the regular run; all nine were run separately against disposable local replica-set databases.
 
-Five replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all five successfully:
+Nine replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all nine successfully:
 
 - `backend/test/companyRegistration.integration.test.js` — three tests passed.
 - `backend/test/membershipTransaction.integration.test.js` — five tests passed.
 - `backend/test/ticketFulfillment.integration.test.js` — eight tests passed.
 - `backend/test/inventoryReporting.integration.test.js` — two tests passed. Verifies 9 available, 1 quarantined, scoped report totals and expected inbound movements, plus one-time dispatch and delivery replay behavior.
 - `backend/test/authorizationAccess.integration.test.js` — two tests passed against a separate disposable local replica set. Exercises persisted company memberships, seven role types, assigned/unassigned and cross-company warehouse access, legacy owner scoping, real Express routes, and verifies denied requests leave fixture records unchanged.
+- `backend/test/accountActions.integration.test.js` — three tests passed with local Mailpit and persisted fictional account/invitation data.
+- `backend/test/subscriptionEntitlements.integration.test.js` — seven tests passed for persisted plan limits, trial/grace/cancellation transitions, local month boundaries, and denied writes.
+- `backend/test/razorpayWebhook.integration.test.js` — three tests passed for raw-byte signatures and deduplicated persisted event receipts.
+- `backend/test/billingCheckout.integration.test.js` — five tests passed for server-priced Test Mode orders, idempotency, callback signature checks, captured-event activation, duplicate event handling, and ignored mismatched events. The Razorpay Orders API was mocked; no external payment request or charge was made.
 
-During the ordinary test run, these five suites were skipped because their opt-in environment variables were not configured:
+During the ordinary test run, these nine suites were skipped because their opt-in environment variables were not configured:
 
 - `backend/test/membershipTransaction.integration.test.js` — five live replica-set tests, gated by `WAREFLOW_M3_TEST_URI` and a loopback-only `wareflow_phase3_m3_test` database.
 - `backend/test/ticketFulfillment.integration.test.js` — eight live replica-set tests, gated by `WAREFLOW_TICKET_TEST_URI` and a loopback-only `wareflow_ticket_test` database.
 - `backend/test/companyRegistration.integration.test.js` — three live replica-set tests, gated by `WAREFLOW_COMPANY_REGISTRATION_TEST_URI` and a loopback-only `wareflow_company_registration_test` database.
 - `backend/test/inventoryReporting.integration.test.js` — two live replica-set tests, gated by `WAREFLOW_INVENTORY_REPORT_TEST_URI` and a loopback-only `wareflow_inventory_report_test` database.
 - `backend/test/authorizationAccess.integration.test.js` — two live replica-set tests, gated by `WAREFLOW_AUTHORIZATION_TEST_URI` and a loopback-only `wareflow_authorization_test` database.
+- `backend/test/accountActions.integration.test.js` — three live replica-set tests, gated by `WAREFLOW_ACCOUNT_ACTION_TEST_URI` and local Mailpit.
+- `backend/test/subscriptionEntitlements.integration.test.js` — seven live replica-set tests, gated by `WAREFLOW_SUBSCRIPTION_TEST_URI`.
+- `backend/test/razorpayWebhook.integration.test.js` — three live replica-set tests, gated by `WAREFLOW_RAZORPAY_WEBHOOK_TEST_URI`.
+- `backend/test/billingCheckout.integration.test.js` — five live replica-set tests, gated by `WAREFLOW_BILLING_TEST_URI`.
 
 There is no live replica-set integration suite for the complete modern PO/GRN/inspection/putaway transaction flow. The new live suite verifies persisted inventory/report aggregation and outbound dispatch/delivery idempotency, but it does not exercise the entire inbound workflow end to end through those services.
 
@@ -148,7 +156,7 @@ For exact isolated replica-set setup and test commands, follow [Local MongoDB Re
 
 ## Non-payable subscription and entitlement checks (2026-12-08)
 
-- Added a non-payable `pilot`, `team`, and `business` catalog with a 14-day trial, 7-day trial/renewal grace, read-only transitions, paid-through cancellation behavior, and no automatic deletion. There are no price fields, checkout endpoints, payment credentials, or payment activation flows.
+- At this 2026-12-08 checkpoint, the `pilot`, `team`, and `business` catalog was non-payable, with a 14-day trial, 7-day trial/renewal grace, read-only transitions, paid-through cancellation behavior, and no automatic deletion. The subsequent 2026-12-09 section records the approved prices and Test Mode checkout implementation.
 - Server-side limits count active memberships (not pending invitations or inactive members), active warehouses, non-archived SKUs, and non-cancelled orders created in the company-local calendar month. Usage checks are performed in database transactions that serialize cap-limited creates/restores for the company. Company timezone is frozen for the current usage period and takes effect on the next period; default is `Asia/Kolkata`.
 - Backend full unit suite: **316 passed, 30 skipped, 0 failed** (`node node_modules/jest/bin/jest.js --runInBand --forceExit`). The skips are opt-in MongoDB suites that were not part of this run.
 - Subscription entitlement integration suite on a fresh disposable replica set: **7 passed**. It verifies trial/past-due grace and read-only transition, cancellation after paid-through, seat and warehouse limits, archived SKU exclusion, cancelled order exclusion, exact company-local month boundaries, and timezone changes that preserve contiguous periods.
@@ -161,4 +169,15 @@ For exact isolated replica-set setup and test commands, follow [Local MongoDB Re
 - The pass verified that suite cleanup removes only Mailpit messages addressed to its three fictional fixture accounts, including cleanup before same-subject recovery/invitation requests and after the suite. Verification, password-recovery, and invitation links completed successfully.
 - Used a fresh local Mailpit database on `127.0.0.1:18025` (SMTP `11025`). MongoDB and Mailpit were stopped, their fresh temporary data directories removed, and all three test ports were confirmed closed. Port 27018 and existing local database directories were untouched.
 - No real email, payment credentials, charges, customer data, AWS resource, or production service was used.
+
+## Approved monthly prices and Test Mode billing flow (2026-12-09)
+
+- Approved base prices are monthly and before applicable GST: Pilot ₹999, Team ₹2,999, Business ₹6,999. The 14-day company trial remains separate; no annual interval or discount is offered.
+- The server catalog is the only source of order amounts (paise). Company Admins can request a checkout order using an idempotency key. Checkout is available only when `RAZORPAY_MODE=test`, the key ID begins `rzp_test_`, and local Test Mode API credentials are configured. Live mode/key IDs are rejected.
+- The checkout callback signature is verified but does not grant access. A raw-body signed `payment.captured` webhook grants one monthly term only if the stored order belongs to the tenant and the captured amount/currency match. Event ID deduplication and order capture happen in one MongoDB transaction. Authorized, mismatched, and unknown-order events do not grant access. Duplicate events do not extend paid-through twice.
+- `backend/test/billingCheckout.integration.test.js` — **5 passed** on a fresh disposable replica set. The Razorpay Orders API was mocked; webhook signatures were synthetic and local. No Razorpay account, external provider request, real credential, charge, or production data was used.
+- Reran all five billing integration tests after the UTC billing-month helper change against a fresh `wareflowBillingTest` replica set on `127.0.0.1:27129`; **5 passed**. The Razorpay Orders API remained mocked and no provider credentials or real payment were used. The disposable process was stopped and its data directory removed.
+- `backend/test/razorpayWebhook.integration.test.js` — **3 passed** on a separate fresh disposable replica set.
+- Test Mode checkout UI is shown only to Company Admins. It presents prices as “plus applicable GST”; tax calculation and invoicing are not implemented. No test credentials are stored in the repository. A real Razorpay Dashboard Test Mode checkout/webhook verification still requires private test credentials and endpoint setup.
+- The temporary databases were stopped and removed. Ports 27129 and 27130 are closed; port 27018 and existing local development data were not used.
 

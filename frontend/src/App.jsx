@@ -1110,6 +1110,7 @@ function App() {
           <SettingsPage
             key={`settings:${activeCompanyId}:${activeWarehouseId}`}
             user={session.user}
+            canManageBilling={activeCompany?.role === "company_admin"}
           />
         ) : (
           <OtherPages

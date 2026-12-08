@@ -8,6 +8,8 @@ const testDatabaseName = 'wareflow_razorpay_webhook_test';
 const testReplicaSet = 'wareflowRazorpayWebhookTest';
 const suite = integrationUri ? describe : describe.skip;
 const webhookSecret = 'disposable-razorpay-webhook-test-secret';
+const priorPaymentEnvironment = Object.fromEntries(['RAZORPAY_MODE', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']
+  .map(key => [key, process.env[key]]));
 
 function assertDisposableTarget(uri) {
   const parsed = new URL(uri);
@@ -38,7 +40,10 @@ suite('Razorpay webhook intake (disposable replica set)', () => {
 
   beforeAll(async () => {
     assertDisposableTarget(integrationUri);
-    process.env.RAZORPAY_WEBHOOK_SECRET = webhookSecret;
+    Object.assign(process.env, {
+      RAZORPAY_MODE: 'test', RAZORPAY_KEY_ID: 'rzp_test_webhookintegration123',
+      RAZORPAY_KEY_SECRET: 'disposable-test-key-secret', RAZORPAY_WEBHOOK_SECRET: webhookSecret
+    });
     await mongoose.connect(integrationUri, { serverSelectionTimeoutMS: 5000 });
     await mongoose.connection.dropDatabase();
     Company = require('../model/Company');
@@ -50,7 +55,10 @@ suite('Razorpay webhook intake (disposable replica set)', () => {
   }, 30000);
 
   afterAll(async () => {
-    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    for (const [key, value] of Object.entries(priorPaymentEnvironment)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     if (mongoose.connection.readyState === 1) {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

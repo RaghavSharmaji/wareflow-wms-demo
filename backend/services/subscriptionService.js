@@ -23,6 +23,10 @@ function nextStatus(subscription, now = new Date()) {
   } else if (next === 'grace' && subscription.graceEndsAt && now >= subscription.graceEndsAt) next = 'read_only';
   else if (next === 'past_due' && subscription.graceEndsAt && now >= subscription.graceEndsAt) next = 'read_only';
   else if (next === 'active' && subscription.cancelAtPeriodEnd && subscription.paidThroughAt && now >= subscription.paidThroughAt) next = 'read_only';
+  else if (next === 'active' && subscription.paidThroughAt && now >= subscription.paidThroughAt) {
+    const graceEndsAt = new Date(subscription.paidThroughAt.getTime() + GRACE_MS);
+    next = now < graceEndsAt ? 'past_due' : 'read_only';
+  }
   return next;
 }
 
@@ -151,16 +155,24 @@ async function ensureSubscription(companyOrId, now = new Date(), session) {
 
 async function advanceState(subscription, now = new Date()) {
   let next = nextStatus(subscription, now);
+  let needsSave = false;
+  if (subscription.status === 'active' && next === 'past_due'
+    && (!subscription.graceEndsAt || subscription.graceEndsAt.getTime() !== subscription.paidThroughAt.getTime() + GRACE_MS)) {
+    subscription.graceEndsAt = new Date(subscription.paidThroughAt.getTime() + GRACE_MS);
+    needsSave = true;
+  }
   if (next === 'canceled') {
     subscription.canceledAt = subscription.canceledAt || now;
     subscription.readOnlyUntil = subscription.readOnlyUntil || new Date(subscription.canceledAt.getTime() + CANCELED_RETENTION_MS);
     next = 'read_only';
+    needsSave = true;
   }
   if (next === 'read_only' && subscription.cancelAtPeriodEnd && subscription.paidThroughAt && now >= subscription.paidThroughAt) {
     subscription.canceledAt = subscription.canceledAt || subscription.paidThroughAt;
     subscription.readOnlyUntil = subscription.readOnlyUntil || new Date(subscription.canceledAt.getTime() + CANCELED_RETENTION_MS);
+    needsSave = true;
   }
-  if (subscription.status !== next) {
+  if (subscription.status !== next || needsSave) {
     subscription.status = next;
     subscription.revision += 1;
     await subscription.save();

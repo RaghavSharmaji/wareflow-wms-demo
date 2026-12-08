@@ -7,7 +7,7 @@ This plan records the launch work still needed after the current local verificat
 - Company and standalone account registration now issue email-verification links; local delivery uses Mailpit only. The verification, recovery, and invitation routes passed a disposable replica-set integration run.
 - Team invitations now use company-scoped, hashed one-use links; membership is activated only after acceptance. Pending invitations can be listed/revoked by a Company Admin.
 - Public password recovery now issues short-lived hashed links, uses generic request responses and throttles requests. Successful recovery increments the session version.
-- `Company.subscriptionId` now points to a non-payable subscription record with a provisional lifecycle and server-enforced usage caps. Prices, payment-provider verification, paid-access activation, and commercial subscription management are still absent.
+- `Company.subscriptionId` points to a subscription record with a provisional lifecycle and server-enforced usage caps. Monthly INR base prices are approved (Pilot ₹999, Team ₹2,999, Business ₹6,999, before applicable GST). Test Mode checkout and signed captured-payment processing are implemented; production payment setup, tax/invoicing, and commercial subscription management remain out of scope.
 - The API exposes `/api/health`, but there is no selected production host, domain, monitoring/alerting service, or deployment workflow in the repository.
 - Database migration and registration index deployment are intentionally separated from app startup. No production migration or index deployment is part of this plan.
 - Before any production rollout of subscriptions, audit existing indexes and separately deploy the unique subscription-per-company index. No production index change is included in this implementation.
@@ -21,7 +21,7 @@ Implemented the local Mailpit adapter, one-use hashed invitation/verification/re
 
 ### 2. Plans, billing, and entitlements
 
-The non-payable subscription lifecycle and server-side usage caps are implemented provisionally; see the sandbox decisions document. Razorpay webhook signature verification and event deduplication now record verified event metadata, but do not process payment events or change subscription access. Prices and billing intervals are not approved, so checkout remains disabled. After they are approved and entitlement coverage is complete, implement Razorpay Test Mode checkout and signed test-event processing. The client must not be the source of truth for access or limits.
+The subscription lifecycle and server-side usage caps are implemented provisionally; see the sandbox decisions document. Monthly INR base prices are approved, with no annual option. Razorpay Test Mode checkout creates orders from the server catalog; client callbacks are verified without activating access. A signed, deduplicated `payment.captured` webhook activates a month only when the event matches a stored order and amount. Checkout remains disabled until local Test Mode credentials are configured. GST calculation/invoicing, live payments, automatic renewals, and commercial subscription management remain out of scope. The client must not be the source of truth for access or limits.
 
 ### 3. Hosting, security, and monitoring
 
@@ -36,7 +36,7 @@ Select the managed MongoDB service and backup method; define retention, encrypti
 | Area | Needed choice or operating target |
 | --- | --- |
 | Email | Provider direction selected: local Mailpit, then evaluate SES in Mumbai. Still needed: verified sender/domain and public app URL for links |
-| Billing | Provider/mode selected: Razorpay Test Mode. Provisional trial and limits are drafted. Still needed: approved prices, interval, taxes/invoicing, refund/proration terms, and final commercial policy |
+| Billing | Razorpay Test Mode only. Approved monthly base prices: Pilot ₹999, Team ₹2,999, Business ₹6,999, before applicable GST. Still needed: tax/invoicing, refund/proration terms, and final commercial policy |
 | Hosting | Planning target selected: AWS Mumbai (`ap-south-1`). Still needed: account/operator, domain/DNS owner, staging and production environment plan |
 | Monitoring | Error/uptime provider, alert destination, and responsible operator |
 | Recovery | Managed database/backup approach, retention, recovery point objective, and recovery time objective |

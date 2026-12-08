@@ -1,5 +1,9 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
+const BillingOrder = require('../model/BillingOrder');
+const Subscription = require('../model/Subscription');
 const RazorpayWebhookEvent = require('../model/RazorpayWebhookEvent');
+const { getTestConfig, addBillingMonth } = require('./billingService');
 
 function verifySignature(rawBody, signature, secret) {
   if (!Buffer.isBuffer(rawBody) || typeof signature !== 'string' || !/^[a-f\d]{64}$/i.test(signature)
@@ -10,6 +14,7 @@ function verifySignature(rawBody, signature, secret) {
 }
 
 async function acceptWebhook({ rawBody, signature, eventId, secret = process.env.RAZORPAY_WEBHOOK_SECRET }) {
+  getTestConfig();
   if (!secret) {
     const error = new Error('Webhook verification is not configured');
     error.status = 503;
@@ -45,19 +50,99 @@ async function acceptWebhook({ rawBody, signature, eventId, secret = process.env
     throw error;
   }
 
+  const payment = payload.payload?.payment?.entity || null;
+  const providerOrderId = typeof payment?.order_id === 'string' ? payment.order_id : null;
+  const providerPaymentId = typeof payment?.id === 'string' ? payment.id : null;
+  const session = await mongoose.startSession();
+  let outcome = { duplicate: false, processed: false };
   try {
-    await RazorpayWebhookEvent.create({
-      provider: 'razorpay',
-      eventId: eventId.trim(),
-      event: payload.event,
-      payloadSha256: crypto.createHash('sha256').update(rawBody).digest('hex'),
-      processingStatus: 'received'
+    await session.withTransaction(async () => {
+      const existing = await RazorpayWebhookEvent.findOne({ provider: 'razorpay', eventId: eventId.trim() }).session(session).lean();
+      if (existing) {
+        outcome = { duplicate: true, processed: existing.processingStatus === 'processed' };
+        return;
+      }
+      const [eventRecord] = await RazorpayWebhookEvent.create([{
+        provider: 'razorpay',
+        eventId: eventId.trim(),
+        event: payload.event,
+        payloadSha256: crypto.createHash('sha256').update(rawBody).digest('hex'),
+        providerOrderId,
+        providerPaymentId,
+        processingStatus: 'received'
+      }], { session });
+
+      const ignore = (reason) => {
+        eventRecord.processingStatus = 'ignored';
+        eventRecord.decision = 'event_ignored';
+        eventRecord.decisionReason = reason;
+        outcome = { duplicate: false, processed: false, ignored: true };
+      };
+
+      if (payload.event !== 'payment.captured') {
+        ignore('unhandled_event_type');
+      } else if (!payment || !/^pay_[A-Za-z0-9]+$/.test(providerPaymentId || '')
+        || !/^order_[A-Za-z0-9]+$/.test(providerOrderId || '')
+        || payment.status !== 'captured' || !Number.isSafeInteger(payment.amount)
+        || typeof payment.currency !== 'string') {
+        ignore('captured_payment_details_invalid');
+      } else {
+        const order = await BillingOrder.findOne({ providerOrderId }).session(session);
+        if (!order) {
+          ignore('local_checkout_order_not_found');
+        } else if (order.status === 'captured') {
+          ignore('checkout_order_already_captured');
+        } else if (!['pending', 'expired'].includes(order.status)
+          || payment.amount !== order.amountPaise || payment.currency !== order.currency) {
+          ignore('checkout_amount_currency_or_status_mismatch');
+        } else {
+          const subscription = await Subscription.findOne({ _id: order.subscriptionId, companyId: order.companyId }).session(session);
+          if (!subscription) throw Object.assign(new Error('Subscription for captured checkout order was not found'), { code: 'BILLING_SUBSCRIPTION_NOT_FOUND' });
+          const now = new Date();
+          const paidStart = subscription.status === 'active' && subscription.paidThroughAt > now
+            ? subscription.paidThroughAt : now;
+          const changedOrder = await BillingOrder.updateOne({ _id: order._id, status: { $in: ['pending', 'expired'] } }, {
+            $set: {
+              status: 'captured', activeCheckout: false, providerPaymentId,
+              capturedAt: now, paymentCapturedEventId: eventId.trim()
+            }
+          }, { session });
+          if (!changedOrder || changedOrder.modifiedCount !== 1) {
+            ignore('checkout_order_changed_concurrently');
+          } else {
+            subscription.plan = order.plan;
+            subscription.status = 'active';
+            subscription.paidThroughAt = addBillingMonth(paidStart);
+            subscription.billingInterval = 'monthly';
+            subscription.billingCurrency = order.currency;
+            subscription.billingAmountPaise = order.amountPaise;
+            subscription.razorpayOrderId = providerOrderId;
+            subscription.razorpayPaymentId = providerPaymentId;
+            subscription.graceEndsAt = null;
+            subscription.cancelAtPeriodEnd = false;
+            subscription.canceledAt = null;
+            subscription.readOnlyUntil = null;
+            subscription.revision += 1;
+            await subscription.save({ session });
+            eventRecord.processingStatus = 'processed';
+            eventRecord.decision = 'payment_activated';
+            eventRecord.decisionReason = null;
+            outcome = { duplicate: false, processed: true };
+          }
+        }
+      }
+      await eventRecord.save({ session });
     });
-    return { duplicate: false };
   } catch (error) {
-    if (error.code === 11000) return { duplicate: true };
+    if (error.code === 11000) {
+      const existing = await RazorpayWebhookEvent.findOne({ provider: 'razorpay', eventId: eventId.trim() }).lean();
+      if (existing) return { duplicate: true, processed: existing.processingStatus === 'processed' };
+    }
     throw error;
+  } finally {
+    await session.endSession();
   }
+  return outcome;
 }
 
 module.exports = { acceptWebhook, verifySignature };

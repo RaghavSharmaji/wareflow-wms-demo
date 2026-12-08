@@ -11,6 +11,11 @@ jest.mock('../model/AccountActionToken', () => ({ create: jest.fn(), updateMany:
 jest.mock('../model/AuthActionThrottle', () => ({ findOneAndUpdate: jest.fn() }));
 jest.mock('../services/emailDelivery', () => ({ sendActionEmail: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../services/subscriptionService', () => ({
+  PLANS: {
+    pilot: { seats: 3, warehouses: 1, skus: 1000, orders: 500 },
+    team: { seats: 10, warehouses: 3, skus: 10000, orders: 5000 },
+    business: { seats: 25, warehouses: 10, skus: 50000, orders: 25000 }
+  },
   assertWithinLimit: jest.fn().mockResolvedValue({}),
   ensureSubscription: jest.fn().mockResolvedValue({ status: 'trialing' }),
   subscriptionSummary: jest.fn().mockResolvedValue({ payable: false }),

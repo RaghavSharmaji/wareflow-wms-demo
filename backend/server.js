@@ -40,6 +40,7 @@ const grnRoutes = require('./routes/grn.routes');
 const customerRoutes = require('./routes/customer.routes');
 const shipmentRoutes = require('./routes/shipment.routes');
 const razorpayWebhookRoutes = require('./routes/razorpayWebhook.routes');
+const billingRoutes = require('./routes/billing.routes');
 
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
   .split(',').map(origin => origin.trim()).filter(Boolean);
@@ -68,6 +69,8 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/companies', companyRoutes);
+// Billing can still be reached by Company Admins while warehouse operations are read-only.
+app.use('/api/billing', auth, tenantContext({ blockPending: true }), tenantContext.requireCompanyAdmin, billingRoutes);
 app.use('/api/admin', auth, auth.requireRole('super_admin'), adminRoutes);
 // All operational route families resolve tenant membership before controller execution.
 app.use([
@@ -116,7 +119,10 @@ async function start() {
     throw new Error('SECRET_OR_KEY is required. Set a private random value in backend/.env.');
   }
   await mongoose.connect(mongoUri);
-  await require('./model/RazorpayWebhookEvent').createIndexes();
+  await Promise.all([
+    require('./model/RazorpayWebhookEvent').createIndexes(),
+    require('./model/BillingOrder').createIndexes()
+  ]);
   const startupLease = await acquireApplicationWriteLease(mongoose.connection.db);
   if (!startupLease) throw new Error('Startup is blocked because a company migration currently holds the application write freeze. Retry after maintenance completes.');
   try {
