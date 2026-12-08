@@ -7,17 +7,20 @@
 
 | Check | Result | Details |
 | --- | --- | --- |
-| `backend: npm test -- --runInBand` | Passed | 14 suites passed, 4 suites skipped; 298 tests passed, 18 skipped, 316 total, 0 failed. |
-| `frontend: npm run lint` | Passed with warnings | Exit code 0; no lint errors. Oxlint reports React effect/dependency warnings; the initial empty parameter destructure warning was corrected before the final run. |
-| `frontend: npm run build` | Passed | Vite transformed 2,161 modules and produced a production bundle. |
+| `backend: npm test -- --runInBand` | Passed | 15 suites passed, 4 suites skipped; 306 tests passed, 18 skipped, 324 total, 0 failed. |
+| `frontend: npm run lint` | Passed with warnings | Exit code 0; no lint errors. Oxlint reports existing React effect/dependency warnings across Team, Products, Purchase Orders, Receiving, Super Admin Dashboard, and App. |
+| `frontend: npm run build` | Passed | Vite transformed 2,176 modules and produced a production bundle. |
+| `backend: npm test -- --runInBand test/roleActionMatrix.test.js test/tenantIsolation.test.js test/procurementPermissions.test.js` | Passed | 35 tests passed, including seven role/action cases and cross-company/unassigned-warehouse request-context denials. |
+| Responsive Chromium harness (`node .tmp/wareflow_mobile_smoke.cjs`) | Passed | 320, 375, and 768 px checks for navigation, profile and notification menus, Inventory/Products tables, and the New Product dialog. Temporary harness and screenshots were removed. |
 | `git diff --check` | Passed | No whitespace errors. Git emitted line-ending conversion notices for existing edited files. |
 | Frontend automated tests | Not configured | `frontend/package.json` has no test script and no frontend test directory was found. |
 | Opt-in replica-set suites | Passed | Company registration (3), membership transactions (5), ticket fulfillment (8), and inventory reporting/dispatch replay (2): 18 tests passed against disposable local replica-set databases. |
-| Browser smoke | Passed for inbound and outbound stock flow | After the scoped aggregation fix, Inventory and Reports agreed with saved inbound balances. Dispatch and delivery completed without deducting stock twice. Responsive and comprehensive role-denial checks remain incomplete; details below. |
+| Browser smoke | Passed for inbound/outbound and responsive viewports | Inventory and Reports agreed after inbound; dispatch and delivery deducted once. Mobile viewport checks at 320, 375, and 768 px passed after fixing header/popover overlap and dialog positioning; details below. |
+| Role/action API matrix | Passed for authorization middleware | Seven-role allow/deny matrix exercised through HTTP requests with fictional request contexts. Cross-company and unassigned-warehouse selection were denied by the real tenant-context middleware with mocked fixture records; this was not a database-backed API run. |
 
 ## Test type and coverage
 
-The 298 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Four opt-in integration suites are skipped by the regular run; they were run separately against disposable local replica-set databases.
+The 306 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Four opt-in integration suites are skipped by the regular run; they were run separately against disposable local replica-set databases.
 
 Four replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all four successfully:
 
@@ -34,6 +37,31 @@ During the ordinary test run, these four suites were skipped because the opt-in 
 - `backend/test/inventoryReporting.integration.test.js` — two live replica-set tests, gated by `WAREFLOW_INVENTORY_REPORT_TEST_URI` and a loopback-only `wareflow_inventory_report_test` database.
 
 There is no live replica-set integration suite for the complete modern PO/GRN/inspection/putaway transaction flow. The new live suite verifies persisted inventory/report aggregation and outbound dispatch/delivery idempotency, but it does not exercise the entire inbound workflow end to end through those services.
+
+## Role/action authorization checks (2026-12-08)
+
+`backend/test/roleActionMatrix.test.js` sends Supertest requests through the actual `requireCompanyPermission` and `requirePlatformRole` guards using fictional company and membership contexts:
+
+| Role | Allowed action (HTTP result) | Denied action (HTTP result) |
+| --- | --- | --- |
+| Company Admin | Inventory adjustment (201) | Platform user administration (403) |
+| Warehouse Manager | Inventory adjustment (201) | Purchase-order creation (403) |
+| Inventory Manager | Inventory adjustment (201) | GRN receiving (403) |
+| Procurement Manager | Purchase-order creation (201) | Inventory adjustment (403) |
+| Warehouse Staff | GRN receiving (201) | Inventory adjustment (403) |
+| Legacy Staff | Product creation in legacy owner scope (201) | Inventory adjustment (403) |
+| Auditor | Inventory read (200) | Inventory adjustment (403) |
+
+An HTTP harness around the real `tenantContext` middleware returned 403 `COMPANY_MEMBERSHIP_REQUIRED` when a user selected an unassigned company and 403 `WAREHOUSE_ACCESS_DENIED` for an unassigned warehouse. Its membership/company records were mocked fixture rows. The checks cover authorization guards and tenant-context selection; they do not execute these actions against the live application routes or persisted tenant data. The separate disposable-replica integration results above remain the database-backed evidence for inventory reporting and dispatch/delivery replay.
+
+## Responsive browser checks (2026-12-08)
+
+Used current frontend code in Chromium at 320×900, 375×900, and 768×900 CSS pixels. The browser received fictional API responses from a temporary local in-memory server; no account, company, or inventory records were persisted.
+
+- At every width, the hamburger navigation, profile menu, and notifications popover opened within the viewport. The first pass exposed overlapping header controls at 320/375 px and an off-screen notifications popover; both were corrected in `frontend/src/App.css`.
+- Inventory table content measured about 950 px wide and Products table content about 764 px wide. Both were inside horizontal-scroll containers; the document itself did not overflow the viewport at any tested width.
+- The New Product dialog stayed within the viewport at all three widths, its Save Product button was reachable, and the dialog content could scroll. The initial pass found it positioned below the viewport on narrow screens because its parent page animation transformed the fixed-position context; the page entrance animation now uses opacity only.
+- No browser JavaScript errors were recorded in the final pass. This was a visual/responsive smoke check with fictional API fixtures, not a full operational API session.
 
 ## Machine facts observed
 
@@ -67,12 +95,12 @@ Signed in as Company Admin, Warehouse Manager, Inventory Manager, Procurement Ma
 
 ### Responsive layout and UI controls
 
-Desktop login, workspace navigation, role selectors, PO form/table, receipt form, inspection form, putaway, customer order, pick, pack, dispatch, and delivery were exercised. A mobile-sized viewport was not tested; dialogs/menus and all per-role allowed/denied API actions were not comprehensively exercised. Responsive and exhaustive permission coverage remain incomplete.
+Desktop login, workspace navigation, role selectors, PO form/table, receipt form, inspection form, putaway, customer order, pick, pack, dispatch, and delivery were exercised in the prior smoke. The separate responsive pass covered navigation, profile/notification menus, Inventory and Products tables, and the product dialog at 320, 375, and 768 px. The role matrix covered representative actions per role; it is not exhaustive across every endpoint.
 
 ### Browser findings
 
 - **Resolved:** Scoped inventory and report aggregates now match saved records after inbound receipt, inspection, and putaway. The outbound lifecycle also completed with one stock deduction.
-- **Coverage gap:** Small-screen layout and comprehensive per-role allowed/denied action checks have not been completed.
+- **Coverage gap:** Authorization checks were middleware-level with fake/mocked tenant records, not live database-backed API calls for every role and endpoint. The full inbound workflow is also not covered by one live replica-set integration suite.
 
 For exact isolated replica-set setup and test commands, follow [Local MongoDB Replica-Set Setup](LOCAL_MONGODB_REPLICA_SET_SETUP.md). Do not set these variables to Atlas, production, or the normal application database.
 

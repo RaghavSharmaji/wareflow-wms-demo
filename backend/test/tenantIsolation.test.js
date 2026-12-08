@@ -3,6 +3,8 @@ jest.mock('../model/CompanyMembership', () => ({ find: jest.fn() }));
 jest.mock('../model/Warehouse', () => ({ findOne: jest.fn() }));
 
 const mongoose = require('mongoose');
+const express = require('express');
+const request = require('supertest');
 const Company = require('../model/Company');
 const CompanyMembership = require('../model/CompanyMembership');
 const Warehouse = require('../model/Warehouse');
@@ -238,6 +240,34 @@ describe('company tenant context', () => {
     expect(res.statusCode).toBe(403);
     expect(res.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
     expect(next).not.toHaveBeenCalled();
+  });
+
+  test('API request context rejects another company and an unassigned warehouse', async () => {
+    const app = express();
+    app.use((req, _res, next) => {
+      req.auth = { id: userA, role: 'staff' };
+      req.user = user(userA);
+      next();
+    });
+    app.use(tenantContext());
+    app.get('/api/inventory', (req, res) => res.status(200).json({ companyId: req.tenant.companyId }));
+
+    CompanyMembership.find.mockReturnValue(membershipQuery([{
+      _id: '64b000000000000000000041', companyId: new mongoose.Types.ObjectId(companyA),
+      role: 'warehouse_manager', assignedWarehouseIds: [new mongoose.Types.ObjectId(warehouse1)]
+    }]));
+    const crossCompany = await request(app).get('/api/inventory').set('x-company-id', companyB);
+    expect(crossCompany.status).toBe(403);
+    expect(crossCompany.body.code).toBe('COMPANY_MEMBERSHIP_REQUIRED');
+
+    Company.findById.mockReturnValue({
+      select: () => ({ lean: async () => ({ _id: new mongoose.Types.ObjectId(companyA), slug: 'fictional-a', status: 'active' }) })
+    });
+    const unassignedWarehouse = '64b000000000000000000031';
+    const warehouseResponse = await request(app).get('/api/inventory')
+      .set('x-company-id', companyA).set('x-warehouse-id', unassignedWarehouse);
+    expect(warehouseResponse.status).toBe(403);
+    expect(warehouseResponse.body.code).toBe('WAREHOUSE_ACCESS_DENIED');
   });
 
   test('warehouse manager context validates and carries assigned warehouse selection', async () => {

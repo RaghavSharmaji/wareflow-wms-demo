@@ -1231,8 +1231,8 @@ textarea:focus {
 }
 
 @keyframes wf-page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes wf-fade-in {
@@ -1324,8 +1324,30 @@ textarea:focus {
 }
 
 @media (max-width: 520px) {
+  .topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .topbar-right {
+    justify-content: flex-end;
+  }
+
   .topbar-right .company-switcher:nth-of-type(2) {
     display: none;
+  }
+
+  .wf-notif-popover {
+    right: -79px;
+    width: min(310px, calc(100vw - 28px));
   }
 
   .products-page {
