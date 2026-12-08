@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const { getAuthContext } = require('./requestContext');
 const { isSuperAdminRole } = require('./roleCompatibility');
 
@@ -21,6 +22,25 @@ function tenantFilter(principal, warehouseField) {
     }
   }
   return filter;
+}
+
+function castAggregateTenantFilter(filter, schema) {
+  const castId = (field, value) => {
+    if (schema.path(field)?.instance !== 'ObjectID') return value;
+    if (typeof value === 'string' && mongoose.Types.ObjectId.isValid(value)) {
+      return new mongoose.Types.ObjectId(value);
+    }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(Object.entries(value).map(([operator, operand]) => [
+        operator,
+        operator === '$in' || operator === '$nin'
+          ? operand.map(id => (typeof id === 'string' && mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : id))
+          : operand
+      ]));
+    }
+    return value;
+  };
+  return Object.fromEntries(Object.entries(filter).map(([field, value]) => [field, castId(field, value)]));
 }
 
 function assignTenantFields(document, principal, { isNew = true, schema } = {}) {
@@ -162,7 +182,7 @@ function ownershipPlugin(schema) {
       const firstStage = this.pipeline()[0];
       const insertAt = firstStage && (firstStage.$geoNear || firstStage.$search || firstStage.$vectorSearch) ? 1 : 0;
       const warehouseField = this._model.schema.options.tenantWarehouseField;
-      const match = tenantFilter(principal, warehouseField);
+      const match = castAggregateTenantFilter(tenantFilter(principal, warehouseField), this._model.schema);
       this.pipeline().splice(insertAt, 0, { $match: match });
     }
     next();

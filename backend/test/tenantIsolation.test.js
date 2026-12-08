@@ -126,7 +126,10 @@ describe('company tenant context', () => {
     await runWithAuth({
       id: userA, role: 'staff', companyId: companyA, warehouseScoped: true, allowedWarehouseIds: [warehouse1]
     }, () => new Promise((resolve, reject) => hook.call(aggregate, error => (error ? reject(error) : resolve()))));
-    expect(aggregate.pipeline()[0]).toEqual({ $match: { companyId: companyA, warehouseId: { $in: [warehouse1] } } });
+    expect(String(aggregate.pipeline()[0].$match.companyId)).toBe(companyA);
+    expect(aggregate.pipeline()[0].$match.companyId._bsontype).toBe('ObjectID');
+    expect(aggregate.pipeline()[0].$match.warehouseId.$in.map(String)).toEqual([warehouse1]);
+    expect(aggregate.pipeline()[0].$match.warehouseId.$in[0]._bsontype).toBe('ObjectID');
     expect(aggregate.pipeline()[1].$group).toBeDefined();
   });
 

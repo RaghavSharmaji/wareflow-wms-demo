@@ -82,8 +82,9 @@ test('report source aggregations retain company and assigned multi-warehouse iso
     await runWithAuth(principal, () => new Promise((resolve, reject) => {
       hook.call(aggregate, error => (error ? reject(error) : resolve()));
     }));
-    expect(aggregate.pipeline()[0]).toEqual({ $match: {
-      companyId: companyA, warehouseId: { $in: [warehouseA, warehouseB] }
-    } });
+    expect(String(aggregate.pipeline()[0].$match.companyId)).toBe(companyA);
+    expect(aggregate.pipeline()[0].$match.companyId._bsontype).toBe('ObjectID');
+    expect(aggregate.pipeline()[0].$match.warehouseId.$in.map(String)).toEqual([warehouseA, warehouseB]);
+    expect(aggregate.pipeline()[0].$match.warehouseId.$in.every(id => id._bsontype === 'ObjectID')).toBe(true);
   }
 });
