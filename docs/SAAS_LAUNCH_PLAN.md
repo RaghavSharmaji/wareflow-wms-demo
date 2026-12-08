@@ -1,26 +1,27 @@
 # WareFlow SaaS Launch Plan
 
-This plan records the launch work still needed after the current local verification. It does not configure production services, change live data, or claim that deferred workflows are implemented.
+This plan records the launch work still needed after the current local verification. It does not configure production services, change live data, or claim that deferred workflows are implemented. See [SaaS sandbox decisions](SAAS_SANDBOX_DECISIONS.md) for the chosen test-provider direction and provisional billing rules.
 
 ## Current source findings
 
-- Company registration creates a pending company and initial Company Admin, but email verification and email delivery are not configured.
-- Team membership can add an existing account; it has no invitation delivery or acceptance flow.
-- Accounts can change a known password while signed in; public password recovery is not implemented.
-- `Company.subscriptionId` is only a reference field. There is no usable plan catalog, subscription lifecycle, payment provider, webhook verification, or entitlement enforcement.
+- Company and standalone account registration now issue email-verification links; local delivery uses Mailpit only. The verification, recovery, and invitation routes passed a disposable replica-set integration run.
+- Team invitations now use company-scoped, hashed one-use links; membership is activated only after acceptance. Pending invitations can be listed/revoked by a Company Admin.
+- Public password recovery now issues short-lived hashed links, uses generic request responses and throttles requests. Successful recovery increments the session version.
+- `Company.subscriptionId` now points to a non-payable subscription record with a provisional lifecycle and server-enforced usage caps. Prices, payment-provider verification, paid-access activation, and commercial subscription management are still absent.
 - The API exposes `/api/health`, but there is no selected production host, domain, monitoring/alerting service, or deployment workflow in the repository.
 - Database migration and registration index deployment are intentionally separated from app startup. No production migration or index deployment is part of this plan.
+- Before any production rollout of subscriptions, audit existing indexes and separately deploy the unique subscription-per-company index. No production index change is included in this implementation.
 - The privacy and terms documents are drafts. Hosting region, retention, support, and incident response details are not yet approved.
 
 ## Delivery order
 
 ### 1. Account invitations and recovery
 
-Build a shared, configurable email delivery service; add expiring single-use invitation and recovery tokens stored as hashes; make acceptance and reset operations atomic; avoid revealing whether an email belongs to an account; rate-limit public requests; audit invitation, acceptance, and password changes; and add disposable-database route tests for expiry, replay, membership scope, and denied cross-company use. Email verification should use the same delivery and token safeguards.
+Implemented the local Mailpit adapter, one-use hashed invitation/verification/recovery tokens, generic public responses, throttling, transactional membership acceptance/password reset, session-version invalidation, audit events, and Team/sign-in UI. The fictional-account integration pass verified captured links, expiry/replay behavior, persisted memberships, and recovery/session behavior on a dedicated replica set. Browser UI automation and SES evaluation remain deferred.
 
 ### 2. Plans, billing, and entitlements
 
-Define plan names, prices, billing interval, trial and cancellation rules, taxes/currency, seat and warehouse limits, and what happens after payment failure. Then choose the payment provider and implement signed webhook handling, idempotent event processing, an auditable subscription state machine, and server-side entitlement checks. The client must not be the source of truth for access or limits.
+The non-payable subscription lifecycle and server-side usage caps are implemented provisionally; see the sandbox decisions document. Razorpay webhook signature verification and event deduplication now record verified event metadata, but do not process payment events or change subscription access. Prices and billing intervals are not approved, so checkout remains disabled. After they are approved and entitlement coverage is complete, implement Razorpay Test Mode checkout and signed test-event processing. The client must not be the source of truth for access or limits.
 
 ### 3. Hosting, security, and monitoring
 
@@ -34,9 +35,9 @@ Select the managed MongoDB service and backup method; define retention, encrypti
 
 | Area | Needed choice or operating target |
 | --- | --- |
-| Email | Delivery provider, verified sender/domain, and public app URL for links |
-| Billing | Payment provider, launch market/currency, plan limits/prices, trial, cancellation, taxes, and failed-payment policy |
-| Hosting | Provider, region, domain/DNS owner, staging and production environment plan |
+| Email | Provider direction selected: local Mailpit, then evaluate SES in Mumbai. Still needed: verified sender/domain and public app URL for links |
+| Billing | Provider/mode selected: Razorpay Test Mode. Provisional trial and limits are drafted. Still needed: approved prices, interval, taxes/invoicing, refund/proration terms, and final commercial policy |
+| Hosting | Planning target selected: AWS Mumbai (`ap-south-1`). Still needed: account/operator, domain/DNS owner, staging and production environment plan |
 | Monitoring | Error/uptime provider, alert destination, and responsible operator |
 | Recovery | Managed database/backup approach, retention, recovery point objective, and recovery time objective |
 | Legal and operations | Approval of terms/privacy drafts, data retention/deletion rules, support contact, and incident response owner |

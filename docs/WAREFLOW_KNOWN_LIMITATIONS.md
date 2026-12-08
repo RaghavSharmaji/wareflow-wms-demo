@@ -4,7 +4,7 @@ This list reflects the current repository source and the most recent verificatio
 
 ## Verification limitations
 
-- The account invitation, email verification, and password recovery routes have not yet been exercised against a disposable MongoDB replica set. Mocked API tests and frontend builds do not establish persisted one-time-token behavior.
+- Invitation, email verification, and password recovery were exercised through real API routes with Mailpit and persisted fixtures on a dedicated disposable MongoDB replica set. The test suite does not automate the corresponding browser UI clicks.
 - Membership and legacy ticket transaction integration suites are opt-in and were skipped in the current run. There is no replica-set integration suite for modern procurement or outbound workflows. Mock tests cannot establish transaction commit/rollback, duplicate-key races, session propagation, or final database balance consistency.
 - The requested 100-unit receiving through delivery scenario was not executed. The displayed balance and ledger have not been cross-checked against real database state.
 - Frontend lint exits successfully but emits warnings about effects, hook dependencies, and an empty destructuring pattern. The frontend has no automated test script.
@@ -15,8 +15,8 @@ This list reflects the current repository source and the most recent verificatio
 
 - Stock transfers: no dedicated modern transfer route/service workflow was identified; do not demonstrate it as implemented.
 - Customer returns: no returns route/model/workflow was identified.
-- Subscription plans, billing and payments: not implemented as a usable SaaS billing workflow.
-- Email account flows now have local Mailpit-backed invitations, verification, and password recovery. They are not yet verified against a disposable replica set; SES delivery is not configured.
+- Subscription lifecycle and provisional server-side plan caps are implemented without payment amounts or payment provider activation. Razorpay webhook signature intake and event deduplication are implemented, but events do not change subscription state. Prices, billing intervals, tax/invoicing, checkout, event processing, billing notifications, and commercial subscription management remain unapproved or unimplemented.
+- Email account flows now have local Mailpit-backed invitations, verification, and password recovery, verified through API/service integration tests on a disposable replica set. Browser UI automation and SES delivery are not configured.
 - Support tickets and advanced analytics: not verified as working product modules.
 - Report export: do not promise a downloadable/export workflow unless one is added and tested; the current reports are API-backed views. The Super Admin Global Reports navigation now explicitly says detailed platform-wide report exports are unavailable; its Overview remains the platform metrics page.
 - Cycle count and reconciliation: no complete verified end-to-end workflow was established in this readiness pass.

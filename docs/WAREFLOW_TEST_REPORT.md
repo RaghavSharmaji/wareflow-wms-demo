@@ -130,3 +130,35 @@ For exact isolated replica-set setup and test commands, follow [Local MongoDB Re
 - Frontend `npm run lint`: passed with existing React state/effect and hook dependency warnings. `npm run build`: passed. `git diff --check`: passed.
 - The disposable database process was stopped and port 27019 is closed. The existing WareFlow browser-smoke MongoDB process/data on port 27018 was identified and left untouched. No production services or real customer accounts were used.
 
+## Account email-flow repeat pass (2026-12-08)
+
+- Before the pass, Mailpit was confirmed running from the project-local `.local-dev/mailpit/mailpit.exe` with its HTTP and SMTP listeners bound to `127.0.0.1:8025` and `127.0.0.1:1025`. The inbox returned HTTP 200 and was empty.
+- Started a fresh one-member replica set on `127.0.0.1:27019`, using a new empty directory `.local-dev/mongodb/account-flow-checkpoint-pass`. The suite's allowlist limited writes to `wareflow_account_flow_test` on replica set `wareflowAccountFlowTest`.
+- First repeat exposed a test-fixture race where Mailpit could return the prior expired reset email when two messages shared a subject. Updated the suite to clear only its local fictional inbox before new same-subject requests and at suite start/end.
+- Rerun: `npm run test:account-actions` — **3 passed**. It captured and followed verification, password-reset, and invitation links against the real Express app and disposable MongoDB; it checked the password-reset and invite expirations, one-use/replay rejection, generic recovery responses, session invalidation, assigned warehouse membership, and that membership was created only after invitation acceptance.
+- The suite dropped its guarded test database. MongoDB process 25544 was stopped and port 27019 closed. Mailpit remains running and its inbox was cleared. Port 27018 and its existing WareFlow smoke database were left untouched.
+- This was an API/service integration pass using real links and persisted fixtures. It did not automate clicking the links in a browser UI. No AWS resources, SES, production data, or Razorpay credentials were used.
+
+## Account-flow cleanup-change retry (2026-12-08)
+
+- Reviewed the 1025/8025 bind conflict before stopping anything. At inspection time no process was listening on 1025, 8025, 27018, or 27019, and no process owner could be identified. Nothing was stopped. The separate WareFlow MongoDB service on port 27018 was left untouched.
+- Retried with Mailpit HTTP/SMTP on loopback ports 18025/11025 and a newly created replica-set data directory on loopback port 27019. The Mailpit inbox used its own temporary database; the MongoDB URI was allowlisted to `wareflow_account_flow_test` on `wareflowAccountFlowTest`.
+- Final retry after the fixture-cleanup change: `test/accountActions.integration.test.js` — **3 passed**. Verification, password recovery, and team invitation messages and links were captured and exercised through the app routes. The helper deleted only messages addressed to its three fictional fixture recipients.
+- This final run verifies the latest selective Mailpit cleanup change. It did not automate the corresponding browser UI clicks. No real email, customer data, payment provider, or cloud resource was used.
+
+## Non-payable subscription and entitlement checks (2026-12-08)
+
+- Added a non-payable `pilot`, `team`, and `business` catalog with a 14-day trial, 7-day trial/renewal grace, read-only transitions, paid-through cancellation behavior, and no automatic deletion. There are no price fields, checkout endpoints, payment credentials, or payment activation flows.
+- Server-side limits count active memberships (not pending invitations or inactive members), active warehouses, non-archived SKUs, and non-cancelled orders created in the company-local calendar month. Usage checks are performed in database transactions that serialize cap-limited creates/restores for the company. Company timezone is frozen for the current usage period and takes effect on the next period; default is `Asia/Kolkata`.
+- Backend full unit suite: **316 passed, 30 skipped, 0 failed** (`node node_modules/jest/bin/jest.js --runInBand --forceExit`). The skips are opt-in MongoDB suites that were not part of this run.
+- Subscription entitlement integration suite on a fresh disposable replica set: **7 passed**. It verifies trial/past-due grace and read-only transition, cancellation after paid-through, seat and warehouse limits, archived SKU exclusion, cancelled order exclusion, exact company-local month boundaries, and timezone changes that preserve contiguous periods.
+- Real Express requests at the warehouse, SKU, and monthly-order caps were denied with `SUBSCRIPTION_LIMIT_REACHED`; before/after persisted record counts and the company usage-lock revision were identical.
+- The disposable replica set and data directory were stopped and removed. Port 27018 was not used. `git diff --check`: passed. Production deployment, unique index rollout, billing, Razorpay, SES, and AWS provisioning remain out of scope.
+
+## Account-flow cleanup verification (2026-12-08)
+
+- `backend/test/accountActions.integration.test.js` — **3 passed** against a fresh one-member replica set using `wareflow_account_flow_test` on `127.0.0.1:27128` and `wareflowAccountFlowTest`.
+- The pass verified that suite cleanup removes only Mailpit messages addressed to its three fictional fixture accounts, including cleanup before same-subject recovery/invitation requests and after the suite. Verification, password-recovery, and invitation links completed successfully.
+- Used a fresh local Mailpit database on `127.0.0.1:18025` (SMTP `11025`). MongoDB and Mailpit were stopped, their fresh temporary data directories removed, and all three test ports were confirmed closed. Port 27018 and existing local database directories were untouched.
+- No real email, payment credentials, charges, customer data, AWS resource, or production service was used.
+

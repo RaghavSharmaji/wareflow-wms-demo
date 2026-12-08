@@ -7,6 +7,9 @@ const integrationUri = process.env.WAREFLOW_ACCOUNT_ACTION_TEST_URI;
 const testDatabaseName = 'wareflow_account_flow_test';
 const testReplicaSet = 'wareflowAccountFlowTest';
 const mailpitUrl = process.env.MAILPIT_URL || 'http://127.0.0.1:8025';
+const fixtureRecipients = new Set([
+  'qa-admin@example.test', 'qa-new-user@example.test', 'qa-invitee@example.test'
+]);
 
 function assertDisposableTarget(uri) {
   const parsed = new URL(uri);
@@ -37,6 +40,20 @@ suite('email invitation, verification, and recovery flows (disposable replica se
     return (await response.json()).messages || [];
   }
 
+  async function clearMailpitMessages() {
+    const messages = await mailpitMessages();
+    const ids = messages.filter(message => message.To?.some(recipient => fixtureRecipients.has(recipient.Address)))
+      .map(message => message.ID);
+    if (!ids.length) return;
+    const response = await fetch(`${mailpitUrl}/api/v1/messages`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ IDs: ids }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) throw new Error('Could not clear this suite’s fictional messages from local Mailpit.');
+  }
+
   async function waitForMail(to, subject) {
     for (let attempt = 0; attempt < 40; attempt += 1) {
       const messages = await mailpitMessages();
@@ -64,6 +81,7 @@ suite('email invitation, verification, and recovery flows (disposable replica se
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(parsedMailpit.hostname) || parsedMailpit.protocol !== 'http:') {
       throw new Error('Account-flow integration tests may send messages only to local Mailpit.');
     }
+    await clearMailpitMessages();
     process.env.SECRET_OR_KEY = 'wareflow-account-actions-integration-secret';
     process.env.EMAIL_TRANSPORT = 'mailpit';
     process.env.MAILPIT_URL = mailpitUrl;
@@ -95,6 +113,7 @@ suite('email invitation, verification, and recovery flows (disposable replica se
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
     }
+    await clearMailpitMessages();
   }, 30000);
 
   test('signup requires email verification and one-use verification enables login', async () => {
@@ -129,6 +148,7 @@ suite('email invitation, verification, and recovery flows (disposable replica se
     await AccountActionToken.updateOne({ purpose: 'password_reset' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const expiredReset = await request(app).post('/api/auth/password-reset/complete').send({ token: expiredToken, newPassword: 'ChangedPass123!' });
     expect(expiredReset.status).toBe(400);
+    await clearMailpitMessages();
     await request(app).post('/api/auth/password-reset/request').send({ email: 'qa-admin@example.test' });
     const refreshedResetMail = await waitForMail('qa-admin@example.test', 'Reset your WareFlow password');
     const token = tokenFrom(refreshedResetMail);
@@ -159,6 +179,7 @@ suite('email invitation, verification, and recovery flows (disposable replica se
     const expiredInvitationToken = tokenFrom(invitationMail);
     await CompanyInvitation.updateOne({ companyId: company._id, email, status: 'pending' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await request(app).post('/api/companies/invitations/accept').send({ token: expiredInvitationToken, name: 'QA Invitee', password })).status).toBe(400);
+    await clearMailpitMessages();
     await request(app).post(`/api/companies/${company._id}/invitations`)
       .set('Authorization', `Bearer ${adminToken}`).set('X-Company-Id', String(company._id)).send({
         email, role: 'warehouse_staff', assignedWarehouseIds: [String(warehouse._id)], reason: 'QA renewed fictional invitation'
