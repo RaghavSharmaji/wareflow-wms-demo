@@ -4,7 +4,7 @@ const auth = require('../middleware/auth');
 const asyncHandler = require('../middleware/asyncHandler');
 const { requireCompanyRole, requireTenantCompanyRole } = require('../middleware/companyAuthorization');
 
-function createCrudRouter({ Model, validate, beforeCreate, beforeSave, beforeUpdate, beforeDelete, writeRoles }) {
+function createCrudRouter({ Model, validate, beforeCreate, beforeSave, beforeUpdate, beforeDelete, writeRoles, transactionalCreate = false, transactionalUpdate = false }) {
   const router = express.Router();
   router.use(auth);
 
@@ -28,9 +28,21 @@ function createCrudRouter({ Model, validate, beforeCreate, beforeSave, beforeUpd
 
   router.post('/', requireWriteRole, asyncHandler(async (req, res) => {
     const body = validate(req.body || {});
-    if (beforeCreate) await beforeCreate(body, req);
-    if (beforeSave) await beforeSave(body);
-    const record = await Model.create(body);
+    let record;
+    if (transactionalCreate && req.tenant?.companyId) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          if (beforeCreate) await beforeCreate(body, req, session);
+          if (beforeSave) await beforeSave(body, session);
+          [record] = await Model.create([body], { session });
+        });
+      } finally { await session.endSession(); }
+    } else {
+      if (beforeCreate) await beforeCreate(body, req);
+      if (beforeSave) await beforeSave(body);
+      record = await Model.create(body);
+    }
     return res.status(201).json({ success: true, data: record });
   }));
 
@@ -39,17 +51,31 @@ function createCrudRouter({ Model, validate, beforeCreate, beforeSave, beforeUpd
       return res.status(400).json({ success: false, message: 'Invalid record ID' });
     }
     const body = validate(req.body || {});
-    if (beforeUpdate) {
-      const current = await Model.findById(req.params.id);
-      if (!current) return res.status(404).json({ success: false, message: 'Record not found' });
-      await beforeUpdate(body, current, req);
+    let record;
+    if (transactionalUpdate && req.tenant?.companyId) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          const current = await Model.findById(req.params.id).session(session);
+          if (!current) return;
+          if (beforeUpdate) await beforeUpdate(body, current, req, session);
+          if (beforeSave) await beforeSave(body, session);
+          record = await Model.findByIdAndUpdate(req.params.id, body, {
+            new: true, runValidators: true, context: 'query', session
+          });
+        });
+      } finally { await session.endSession(); }
+    } else {
+      if (beforeUpdate) {
+        const current = await Model.findById(req.params.id);
+        if (!current) return res.status(404).json({ success: false, message: 'Record not found' });
+        await beforeUpdate(body, current, req);
+      }
+      if (beforeSave) await beforeSave(body);
+      record = await Model.findByIdAndUpdate(req.params.id, body, {
+        new: true, runValidators: true, context: 'query'
+      });
     }
-    if (beforeSave) await beforeSave(body);
-    const record = await Model.findByIdAndUpdate(req.params.id, body, {
-      new: true,
-      runValidators: true,
-      context: 'query'
-    });
     if (!record) return res.status(404).json({ success: false, message: 'Record not found' });
     return res.json({ success: true, data: record });
   }));

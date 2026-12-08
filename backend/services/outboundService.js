@@ -13,6 +13,7 @@ const User = require('../model/User');
 const Company = require('../model/Company');
 const AuditLog = require('../model/AuditLog');
 const InventoryOperation = require('../model/InventoryOperation');
+const { assertWithinLimit } = require('./subscriptionService');
 const { availableQuantity } = require('./inventoryBalance');
 const { runWithAuth } = require('../middleware/requestContext');
 
@@ -165,13 +166,14 @@ async function createOrder(req, body) {
   if (notes.length > 1000) throw fail(400, 'notes must be at most 1000 characters');
 
   return transaction(req, async session => {
+    if (req.tenant.companyId) await assertWithinLimit(req.tenant.companyId, 'orders', new Date(), session);
     await assertWarehouse(req, warehouseId, session);
     const customer = await Customer.findOne({ _id: customerId, active: true }).session(session).lean().exec();
     if (!customer) throw fail(404, 'Active customer was not found in this company');
     const orderLines = [];
     for (const line of lines) {
       const product = await Item.findById(line.productId).session(session).lean().exec();
-      if (!product) throw fail(404, 'A product was not found in this company');
+      if (!product || product.archivedAt) throw fail(404, 'An active product was not found in this company');
       if (orderLines.some(existing => String(existing.productId) === String(product._id))) throw fail(400, 'Each product may appear only once in an order');
       orderLines.push({
         productId: product._id, skuNumber: product.skuNumber, productName: product.name,
@@ -207,7 +209,7 @@ async function updateDraftOrder(req, orderId, body) {
       const productId = validId(submitted.productId, `lines[${i}].productId`);
       const quantity = integer(submitted.quantity, `lines[${i}].quantity`, 1);
       const product = await Item.findById(productId).session(session).lean().exec();
-      if (!product) throw fail(404, 'A product was not found in this company');
+      if (!product || product.archivedAt) throw fail(404, 'An active product was not found in this company');
       if (lines.some(row => String(row.productId) === String(product._id))) throw fail(400, 'Each product may appear only once in an order');
       lines.push({ productId, skuNumber: product.skuNumber, productName: product.name, orderedQuantity: quantity, reservedQuantity: 0, pickedQuantity: 0, packedQuantity: 0, allocations: [] });
     }

@@ -11,6 +11,7 @@ jest.mock('../model/Company', () => ({ findOne: jest.fn() }));
 jest.mock('../model/User', () => ({ findById: jest.fn(), find: jest.fn() }));
 jest.mock('../model/AuditLog', () => ({ create: jest.fn() }));
 jest.mock('../model/InventoryOperation', () => ({ findOne: jest.fn(), create: jest.fn() }));
+jest.mock('../services/subscriptionService', () => ({ assertWithinLimit: jest.fn().mockResolvedValue({}) }));
 
 const mongoose = require('mongoose');
 const Customer = require('../model/Customer');

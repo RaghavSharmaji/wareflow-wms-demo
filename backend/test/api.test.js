@@ -10,6 +10,13 @@ jest.mock('../model/AuditLog', () => ({ create: jest.fn() }));
 jest.mock('../model/AccountActionToken', () => ({ create: jest.fn(), updateMany: jest.fn(), findOneAndUpdate: jest.fn() }));
 jest.mock('../model/AuthActionThrottle', () => ({ findOneAndUpdate: jest.fn() }));
 jest.mock('../services/emailDelivery', () => ({ sendActionEmail: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../services/subscriptionService', () => ({
+  assertWithinLimit: jest.fn().mockResolvedValue({}),
+  ensureSubscription: jest.fn().mockResolvedValue({ status: 'trialing' }),
+  subscriptionSummary: jest.fn().mockResolvedValue({ payable: false }),
+  assertCompanyWritable: jest.fn().mockResolvedValue({ status: 'trialing' })
+}));
+jest.mock('../middleware/subscriptionAccess', () => (_req, _res, next) => next());
 jest.mock('../model/Category', () => ({
   create: jest.fn(), find: jest.fn(), findById: jest.fn(), findByIdAndUpdate: jest.fn(), exists: jest.fn(), aggregate: jest.fn()
 }));
@@ -1461,13 +1468,13 @@ describe('authentication and resource APIs', () => {
       .set('Authorization', `Bearer ${tokenFor(adminId, 'admin')}`).send({ description: 'Updated' });
     expect(updated.status).toBe(200);
 
-    const deleteOne = jest.fn().mockResolvedValue({});
-    Item.findById.mockResolvedValue({ ...product, deleteOne });
-    Pallet.exists.mockResolvedValue(false);
+    const archivedProduct = { ...product, save: jest.fn().mockResolvedValue(product) };
+    Item.findById.mockResolvedValue(archivedProduct);
     const deleted = await request(app).delete(`/api/products/${productId}`)
       .set('Authorization', `Bearer ${tokenFor(adminId, 'admin')}`);
     expect(deleted.status).toBe(200);
-    expect(deleteOne).toHaveBeenCalled();
+    expect(archivedProduct.archivedAt).toBeInstanceOf(Date);
+    expect(archivedProduct.save).toHaveBeenCalled();
   });
 
   test('rejects invalid identifiers and requires admin role for deletes', async () => {
@@ -1793,12 +1800,15 @@ describe('authentication and resource APIs', () => {
   test('Company Admin catalog mutation is explicitly granted within its company', async () => {
     setMembership('company_admin');
     User.findById.mockResolvedValue({ _id: adminId, role: 'staff' });
-    Item.create.mockResolvedValue({ _id: '64b000000000000000000063', name: 'New', skuNumber: 'NEW-1' });
+    Item.create.mockResolvedValue([{ _id: '64b000000000000000000063', name: 'New', skuNumber: 'NEW-1' }]);
+    const session = { withTransaction: callback => callback(), endSession: jest.fn() };
+    const startSession = jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
     const response = await request(app).post('/api/products')
       .set('Authorization', `Bearer ${tokenFor(adminId, 'staff')}`)
       .send({ name: 'New', skuNumber: 'NEW-1', department: 'General', size: 1 });
     expect(response.status).toBe(201);
-    expect(Item.create).toHaveBeenCalledWith({ name: 'New', skuNumber: 'NEW-1', department: 'General', size: 1 });
+    expect(Item.create).toHaveBeenCalledWith([{ name: 'New', skuNumber: 'NEW-1', department: 'General', size: 1 }], { session });
+    startSession.mockRestore();
   });
 
   test('warehouse catalog read cannot switch to a company without active membership', async () => {
@@ -1823,10 +1833,13 @@ describe('authentication and resource APIs', () => {
     expect(listed.body.data).toHaveLength(1);
 
     setMembership('company_admin');
+    const session = { withTransaction: callback => callback(), endSession: jest.fn() };
+    const startSession = jest.spyOn(mongoose, 'startSession').mockResolvedValue(session);
     const created = await request(app).post('/api/order/create')
       .set('Authorization', `Bearer ${tokenFor(adminId, 'staff')}`).send({ items: [] });
     expect(created.status).toBe(200);
     expect(Order.mock.instances[Order.mock.instances.length - 1].save).toHaveBeenCalled();
+    startSession.mockRestore();
 
     setMembership('warehouse_manager');
     const changed = await request(app).put(`/api/order/${orderId}/status`)

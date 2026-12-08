@@ -17,6 +17,7 @@ const CompanyInvitation = require('../model/CompanyInvitation');
 const { sendActionEmail } = require('../services/emailDelivery');
 const { digestToken } = require('../services/accountActionTokens');
 const { issueAccountActionToken } = require('../services/accountActionTokens');
+const { assertWithinLimit, subscriptionSummary, requestCancellation } = require('../services/subscriptionService');
 const { isSuperAdminRole } = require('../middleware/roleCompatibility');
 const tenantContext = require('../middleware/tenantContext');
 const { KNOWN_PERMISSION_IDS, effectivePermissions } = require('../middleware/permissions');
@@ -59,6 +60,7 @@ router.post('/invitations/accept', asyncHandler(async (req, res) => {
       }
       const existing = await CompanyMembership.findOne({ companyId: invite.companyId, userId: user._id }).session(session).lean();
       if (existing && existing.status !== 'inactive') throw requestError(409, 'This user already has a company membership. Ask the company administrator for help.');
+      await assertWithinLimit(invite.companyId, 'seats', new Date(), session);
       if (existing) {
         await CompanyMembership.updateOne({ _id: existing._id, status: 'inactive' }, {
           $set: { role: invite.role, status: 'active', assignedWarehouseIds: invite.assignedWarehouseIds }, $inc: { revision: 1 }
@@ -539,6 +541,34 @@ router.get('/:companyId/settings', asyncHandler(async (req, res) => {
   return res.json({ success: true, data: company.settings || { currency: 'INR', timeZone: 'Asia/Kolkata', measurementUnits: 'metric' } });
 }));
 
+router.get('/:companyId/subscription', asyncHandler(async (req, res) => {
+  const membership = await membershipFor(req.auth.id, req.params.companyId);
+  if (!membership) throw requestError(403, 'Active company membership is required.', 'COMPANY_MEMBERSHIP_REQUIRED');
+  return res.json({ success: true, data: await subscriptionSummary(req.params.companyId) });
+}));
+
+router.post('/:companyId/subscription/cancel', asyncHandler(async (req, res) => {
+  const membership = await membershipFor(req.auth.id, req.params.companyId);
+  if (!membership || membership.role !== 'company_admin') throw requestError(403, 'Active Company Admin membership is required.', 'COMPANY_ADMIN_REQUIRED');
+  const company = await Company.findById(req.params.companyId).select('_id status subscriptionId').lean();
+  if (!company || company.status !== 'active' || !company.subscriptionId) throw requestError(404, 'Active subscription was not found.', 'SUBSCRIPTION_NOT_FOUND');
+  const session = await mongoose.startSession();
+  let subscription;
+  try {
+    await session.withTransaction(async () => {
+      subscription = await requestCancellation(company.subscriptionId, new Date(), session);
+      await AuditLog.create([{
+        companyId: company._id, actor: req.auth.id, action: 'company.subscription.cancellation-scheduled',
+        details: { paidThroughAt: subscription.paidThroughAt }, createdAt: new Date()
+      }], { session });
+    });
+  } finally { await session.endSession(); }
+  return res.json({ success: true, data: {
+    status: subscription.status, cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+    paidThroughAt: subscription.paidThroughAt, payable: false
+  }, message: 'Cancellation is scheduled for the end of the current paid period.' });
+}));
+
 router.patch('/:companyId/settings', asyncHandler(async (req, res) => {
   const body = req.body || {};
   assertAllowedFields(body, ['currency', 'timeZone', 'measurementUnits']);
@@ -673,6 +703,7 @@ router.post('/:companyId/members', asyncHandler(async (req, res, next) => {
         }).select('_id').session(session).lean();
         if (!activeUser) throw requestError(404, 'An active WareFlow user with that email was not found.');
         await assertWarehousesInCompany(companyId, assignedWarehouseIds, session);
+        await assertWithinLimit(companyId, 'seats', new Date(), session);
         [created] = await CompanyMembership.create([{
           userId: user._id, companyId, role, status: 'active', assignedWarehouseIds, revision: 0
         }], { session });
@@ -834,6 +865,7 @@ router.patch('/:companyId/members/:userId', asyncHandler(async (req, res) => {
         throw requestError(400, 'At least one warehouse assignment is required for this membership role.');
       }
       await assertWarehousesInCompany(companyId, nextWarehouseIds, session);
+      if (current.status === 'inactive') await assertWithinLimit(companyId, 'seats', new Date(), session);
 
       if (current.status === 'active' && current.role === 'company_admin' && nextRole !== 'company_admin') {
         const admins = await CompanyMembership.countDocuments({ companyId, status: 'active', role: 'company_admin' }).session(session);

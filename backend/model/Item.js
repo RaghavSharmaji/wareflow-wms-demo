@@ -35,6 +35,7 @@ const ItemSchema = new Schema({
   description: {
     type: String
   },
+  archivedAt: { type: Date, default: null, index: true },
   ounce: {
     type: Number,
     min: 0

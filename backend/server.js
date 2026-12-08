@@ -7,6 +7,7 @@ const cors = require('cors');
 const auth = require('./middleware/auth');
 const tenantContext = require('./middleware/tenantContext');
 const { authorizeOperationalRequest } = require('./middleware/permissions');
+const subscriptionAccess = require('./middleware/subscriptionAccess');
 const migrationWriteFreeze = require('./middleware/migrationWriteFreeze');
 const { acquireApplicationWriteLease, releaseApplicationWriteLease } = migrationWriteFreeze;
 const errorHandler = require('./middleware/errorHandler');
@@ -69,7 +70,7 @@ app.use([
   '/api/categories', '/api/suppliers', '/api/warehouses', '/api/locations', '/api/products', '/api/items',
   '/api/inventory', '/api/pallets', '/api/reports', '/api/purchase-orders', '/api/grns', '/api/location', '/api/item', '/api/pallet',
   '/api/receiving', '/api/order', '/api/customers', '/api/shipments', '/api/ticket', '/api/picker', '/webs/item'
-], auth, tenantContext({ blockPending: true }), authorizeOperationalRequest());
+], auth, tenantContext({ blockPending: true }), authorizeOperationalRequest(), subscriptionAccess);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/suppliers', supplierRoutes);
 app.use('/api/warehouses', warehouseRoutes);

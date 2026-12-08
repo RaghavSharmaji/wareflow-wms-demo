@@ -15,6 +15,7 @@ const Supplier = require('../model/Supplier');
 const Warehouse = require('../model/Warehouse');
 const Location = require('../model/Location');
 const AuditLog = require('../model/AuditLog');
+const { ensureSubscription } = require('../services/subscriptionService');
 const { normalizeRole, isSuperAdminRole } = require('../middleware/roleCompatibility');
 const asyncHandler = require('../middleware/asyncHandler');
 const { availableQuantityExpression } = require('../services/inventoryBalance');
@@ -393,6 +394,7 @@ router.post('/companies/:id/activate', asyncHandler(async (req, res) => {
         { new: true, runValidators: true, session }
       ).lean();
       if (!activated) throw Object.assign(httpError(409, 'Company status changed; refresh and retry activation'), { code: 'COMPANY_STATUS_CONFLICT' });
+      await ensureSubscription(activated, new Date(), session);
 
       await AuditLog.create([{
         companyId: activated._id,

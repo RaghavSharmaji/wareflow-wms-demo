@@ -1,11 +1,13 @@
 'use strict';
 
 const express = require('express');
+const mongoose = require('mongoose');
 const Orders = require('../model/Order');
 const Customer = require('../model/Customer');
 const Pallet = require('../model/Pallets');
 const outbound = require('../services/outboundService');
 const asyncHandler = require('../middleware/asyncHandler');
+const { assertWithinLimit } = require('../services/subscriptionService');
 
 const router = express.Router();
 
@@ -67,7 +69,15 @@ router.post('/create', asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Provide customer, warehouse and product lines to create a sales order.' });
   }
   const order = new Orders({ items, status: 'create' });
-  await order.save();
+  if (req.tenant?.companyId) {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await assertWithinLimit(req.tenant.companyId, 'orders', new Date(), session);
+        await order.save({ session });
+      });
+    } finally { await session.endSession(); }
+  } else await order.save();
   return res.json({ success: true, message: 'Legacy order created', newOrder: order, data: order });
 }));
 

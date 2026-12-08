@@ -72,6 +72,7 @@ const CompanySchema = new mongoose.Schema({
   industry: { type: String, trim: true, default: '' },
   status: { type: String, enum: ['pending', 'active', 'suspended', 'deactivated'], default: 'pending', index: true },
   membershipRevision: { type: Number, default: 0, min: 0 },
+  subscriptionUsageRevision: { type: Number, default: 0, min: 0 },
   subscriptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'subscriptions', default: null },
   registration: { type: RegistrationSchema, default: undefined },
   onboarding: { type: OnboardingSchema, default: () => ({}) },

@@ -9,6 +9,7 @@ const Item = require('../model/Item');
 const Category = require('../model/Category');
 const Supplier = require('../model/Supplier');
 const { requireCompanyRole } = require('../middleware/companyAuthorization');
+const { assertWithinLimit } = require('../services/subscriptionService');
 
 function escapeRegex(text) {
   return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
@@ -22,7 +23,7 @@ router.get('/', async (req, res) => {
       ? Math.min(Math.max(requestedLimit, 1), 100)
       : 10;
     const page = Number.isInteger(requestedPage) ? Math.max(requestedPage, 1) : 1;
-    const filter = {};
+    const filter = { archivedAt: null };
     if (req.query.skuNumber) {
       filter.skuNumber = new RegExp(escapeRegex(String(req.query.skuNumber)), 'i');
     }
@@ -49,7 +50,7 @@ router.get('/', async (req, res) => {
 
 router.get('/created', async (req, res) => {
   try {
-    const allNewItem = await Item.find()
+    const allNewItem = await Item.find({ archivedAt: null })
       .sort({ date: -1 })
       .limit(100);
     res.json({ success: true, allNewItem: allNewItem });
@@ -78,9 +79,17 @@ router.post('/create', async (req, res) => {
         return res.status(404).json({ success: false, message: 'One or more suppliers were not found in this account' });
       }
     }
-    const oldItem = await Item.findOne({ skuNumber: skuNumber });
+    const oldItem = await Item.findOne({ skuNumber, archivedAt: null });
     if (!oldItem) {
-      await newItem.save();
+      if (req.tenant?.companyId) {
+        const session = await mongoose.startSession();
+        try {
+          await session.withTransaction(async () => {
+            await assertWithinLimit(req.tenant.companyId, 'skus', new Date(), session);
+            await newItem.save({ session });
+          });
+        } finally { await session.endSession(); }
+      } else await newItem.save();
       res.json({
         success: true,
         message: 'item create'
@@ -93,9 +102,10 @@ router.post('/create', async (req, res) => {
     }
   } catch (err) {
     console.error(err);
-    res.json({
+    res.status(Number.isInteger(err.status) ? err.status : 500).json({
       success: false,
-      message: err
+      ...(err.code ? { code: err.code } : {}),
+      message: err.message || 'Could not create the product.'
     });
   }
 });
@@ -104,7 +114,7 @@ router.get('/:skuNumber', async (req, res) => {
   const { skuNumber } = req.params;
   try {
     const itemFond = await Item.findOne({
-      skuNumber: skuNumber
+      skuNumber, archivedAt: null
     });
     if (!itemFond) {
       res.json({
@@ -131,7 +141,7 @@ router.post('/update', async (req, res) => {
   const { name, size, department, description, skuNumber, ounce } = req.body;
   try {
     const item = await Item.findOne({
-      skuNumber: skuNumber
+      skuNumber, archivedAt: null
     });
 
     if (!item) {
@@ -164,18 +174,19 @@ router.post('/update', async (req, res) => {
 router.post('/delete', requireCompanyRole('company_admin'), async (req, res) => {
   const { skuNumber } = req.body;
   try {
-    const resolve = await Item.deleteOne({ skuNumber: skuNumber });
-    if (resolve.deletedCount === 1) {
+    const item = await Item.findOne({ skuNumber, archivedAt: null });
+    if (item) {
+      item.archivedAt = new Date();
+      await item.save();
       res.json({
         success: true,
-        message: 'done',
-        data: resolve
+        message: 'Product archived',
+        data: item
       });
     } else {
       res.json({
         success: false,
-        message: 'not fond',
-        data: resolve
+        message: 'not fond'
       });
     }
   } catch (err) {
