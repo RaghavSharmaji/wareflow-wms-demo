@@ -181,6 +181,14 @@ npm test -- --runInBand test/authorizationAccess.integration.test.js
 Remove-Item Env:WAREFLOW_AUTHORIZATION_TEST_URI
 ```
 
+Run the complete procurement and outbound workflow suite against a newly created disposable replica set and its own database. Replace the placeholder port and replica-set name with the values you started for that disposable instance; do not assume port 27018 is safe or stop an existing MongoDB process.
+
+```powershell
+$env:WAREFLOW_PROCUREMENT_WORKFLOW_TEST_URI = 'mongodb://127.0.0.1:<DISPOSABLE_PORT>/wareflow_procurement_workflow_test?replicaSet=<DISPOSABLE_REPLICA_SET>'
+npm test -- --runInBand test/procurementWorkflow.integration.test.js
+Remove-Item Env:WAREFLOW_PROCUREMENT_WORKFLOW_TEST_URI
+```
+
 The test files also check that the URI database name contains the exact expected identifier and that the hostname is `127.0.0.1`, `localhost`, or `::1`. Do not set any test variable to Atlas, staging, production, or your normal `wms_f` database. If a test fails before its cleanup runs, inspect only its dedicated disposable test database and clean up the generated test fixtures before reuse; do not run broad `deleteMany({})` or database-drop commands against a shared database.
 
 ## 10. Stop the local MongoDB process safely
@@ -198,18 +206,14 @@ Do not delete the data directory while `mongod` is running. This guide does not 
 
 ### Missing live integration coverage
 
-There is currently no replica-set integration suite for the modern purchase-to-receiving or outbound workflow. In particular, the following are only covered by mocked tests or are not verified live in the repository:
+`test/procurementWorkflow.integration.test.js` now covers the main modern purchase-to-receiving-to-delivery path, persisted inventory and movement history, duplicate receipt/putaway/dispatch requests, and receipt/putaway transaction rollback on a disposable local replica set. It does not cover every workflow branch. The following remain only mocked or unverified live:
 
-- Purchase-order creation/submission transaction behavior.
-- Partial and complete GRN receiving, duplicate receipt handling, excess-receipt rejection, quality inspection, and quarantine.
-- Putaway, location capacity, duplicate/concurrent putaway, and ledger-to-balance consistency.
-- Modern sales-order reservation, picking/short-pick release, packing, dispatch, delivery, and cancellation/release.
+- Excess-receipt rejection, partial receipt edge cases, location-capacity failures, and concurrent putaway races.
+- Short-pick release, order cancellation/release, and broader order concurrency scenarios.
 - Manual stock-in idempotency, duplicate-key/index races, and app-wide migration write-freeze behavior across instances.
 
 `test/procurementService.test.js` and `test/outboundService.test.js` contain useful mocked scenarios for many of those cases, but mocks are not evidence of MongoDB transaction isolation, rollback, unique-index races, or persistence consistency. Do not describe those workflows as live-database verified until dedicated local replica-set integration tests pass.
 
 ## Verification and current machine state
 
-This documentation task did not start or stop MongoDB and did not run integration tests. At inspection time, `mongod` and `mongosh` were not found on `PATH`; the read-only process/service/listener checks found no `mongod` process, MongoDB service, or listener on port 27018. No server version was queried from an installed binary on this machine.
-
-The previously recorded MongoDB 9.0.4 local membership-test run is historical project evidence only. It does not establish that a replica set is running now, that this machine currently has that version installed, or that procurement and modern outbound workflows have live integration coverage.
+On 2026-12-09, the procurement workflow suite passed against a fresh one-member MongoDB 9.0.4 replica set on loopback port 27134. The instance used a new temporary data directory, was stopped after the run, and its data was removed. Ports 27018 and existing local database directories were not used or changed. This is a record of that run; it does not mean a replica set is running now.

@@ -10,7 +10,7 @@ const BillingOrderSchema = new mongoose.Schema({
   interval: { type: String, enum: ['monthly'], required: true, default: 'monthly' },
   amountPaise: { type: Number, required: true, min: 1 },
   currency: { type: String, enum: ['INR'], required: true, default: 'INR' },
-  status: { type: String, enum: ['creating', 'pending', 'captured', 'creation_failed', 'expired'], required: true, default: 'creating' },
+  status: { type: String, enum: ['creating', 'pending', 'captured', 'creation_failed', 'expired', 'failed'], required: true, default: 'creating' },
   activeCheckout: { type: Boolean, required: true, default: true },
   providerOrderId: { type: String, default: null },
   providerPaymentId: { type: String, default: null },

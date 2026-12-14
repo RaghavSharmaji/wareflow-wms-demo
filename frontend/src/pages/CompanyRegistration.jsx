@@ -292,7 +292,7 @@ function CompanyRegistration({ onNavigate }) {
 
           <p className="registration-login">
             Already have an account?{' '}
-            <button type="button" onClick={() => onNavigate('/')}>
+            <button type="button" onClick={() => onNavigate('/login')}>
               Log in
             </button>
           </p>

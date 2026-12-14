@@ -5,10 +5,10 @@ This list reflects the current repository source and the most recent verificatio
 ## Verification limitations
 
 - Invitation, email verification, and password recovery were exercised through real API routes with Mailpit and persisted fixtures on a dedicated disposable MongoDB replica set. The test suite does not automate the corresponding browser UI clicks.
-- Membership and legacy ticket transaction integration suites are opt-in and were skipped in the current run. There is no replica-set integration suite for modern procurement or outbound workflows. Mock tests cannot establish transaction commit/rollback, duplicate-key races, session propagation, or final database balance consistency.
-- The requested 100-unit receiving through delivery scenario was not executed. The displayed balance and ledger have not been cross-checked against real database state.
+- Ten database-backed integration suites are opt-in and skipped by the default backend test command; see the test report for the separate disposable-replica-set results. The new procurement workflow suite verifies PO → receipt → inspection → putaway → customer order → pick/pack → dispatch/delivery through real routes, with persisted balance/history assertions, duplicate replay, and rollback checks.
+- Account invitation, email verification, and password recovery have API integration coverage with Mailpit, but the corresponding pages and link clicks have not been automated in a browser.
 - Frontend lint exits successfully but emits warnings about effects, hook dependencies, and an empty destructuring pattern. The frontend has no automated test script.
-- The development package range is Node 18 or newer; current verification used Node 25.7.0. The project does not declare a tested MongoDB Server compatibility range. The earlier recorded MongoDB 9.0.4 local run is historical and only covered membership transactions.
+- The development package range is Node 18 or newer; current verification used Node 25.7.0. The project does not declare a supported MongoDB Server compatibility range. The current procurement workflow suite was exercised on MongoDB 9.0.4, which is test evidence for that version rather than a declared support policy.
 - The backend README contains a prior npm-install advisory count (48 advisories, including critical/high); that historical count was not independently refreshed during this task. Dependencies were not changed. Recheck dependency advisories and plan upgrades before any public deployment.
 
 ## Product capabilities to treat as deferred or limited

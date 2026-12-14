@@ -83,7 +83,13 @@ router.get('/summary', asyncHandler(async (req, res) => {
       { $unwind: '$movementLog' },
       { $sort: { 'movementLog.createdAt': -1 } },
       { $limit: 10 },
-      { $project: { palletId: '$_id', skuNumber: 1, type: '$movementLog.type', referenceType: '$movementLog.referenceType', quantity: '$movementLog.quantity', reason: '$movementLog.reason', createdAt: '$movementLog.createdAt' } }
+      { $project: {
+        palletId: '$_id', skuNumber: 1, type: '$movementLog.type', referenceType: '$movementLog.referenceType',
+        quantity: '$movementLog.quantity', stockBefore: '$movementLog.stockBefore', stockAfter: '$movementLog.stockAfter',
+        onHandBefore: '$movementLog.onHandBefore', onHandAfter: '$movementLog.onHandAfter',
+        quarantinedBefore: '$movementLog.quarantinedBefore', quarantinedAfter: '$movementLog.quarantinedAfter',
+        reason: '$movementLog.reason', createdAt: '$movementLog.createdAt'
+      } }
     ]),
     Pallet.aggregate([
       { $unwind: '$movementLog' },

@@ -69,6 +69,10 @@ npm run build
 
 Replica-set integration tests are opt-in and write only to the dedicated databases guarded by each suite. Follow the setup guide and confirm the disposable local database target before setting `WAREFLOW_M3_TEST_URI` or `WAREFLOW_TICKET_TEST_URI`. Ordinary Jest results do not establish live transaction behavior for procurement or modern outbound flows.
 
+## Demo deployment
+
+The repository includes a Render Blueprint for a free demo deployment and an Atlas setup guide. This is for fictional data only; free services sleep when idle, hosted email delivery is not configured, and production readiness work remains. See [Render and Atlas Demo Deployment](docs/RENDER_ATLAS_DEMO_DEPLOY.md).
+
 ## Product walkthrough
 
 - [User guide](docs/WAREFLOW_USER_GUIDE.md) explains normal and Super Admin workspaces.

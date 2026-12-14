@@ -1,6 +1,6 @@
 # WareFlow SaaS Launch Plan
 
-This plan records the launch work still needed after the current local verification. It does not configure production services, change live data, or claim that deferred workflows are implemented. See [SaaS sandbox decisions](SAAS_SANDBOX_DECISIONS.md) for the chosen test-provider direction and provisional billing rules.
+This plan records the launch work still needed after the current local verification. The active development path is zero-cost and local: keep MongoDB, use existing fictional data for manual development, and use separate disposable local databases for integration tests. Do not configure AWS, Atlas, paid databases, or production services. See [SaaS sandbox decisions](SAAS_SANDBOX_DECISIONS.md) for the test-provider direction and provisional billing rules.
 
 ## Current source findings
 
@@ -25,11 +25,13 @@ The subscription lifecycle and server-side usage caps are implemented provisiona
 
 ### 3. Hosting, security, and monitoring
 
-Select a hosting platform and region, public domain, TLS and DNS owner, deployment method, secret store, and separate staging/production environments. Add deployment health/readiness checks, structured logs with sensitive fields removed, error and uptime monitoring, alert ownership, and a rollback procedure. Recheck dependency advisories and define session/token protections before public access.
+Continue local development without cloud resources or paid database services. Use Mailpit locally for invitation, verification, and recovery email. Use mocked Razorpay integration flows; checkout remains disabled unless private Razorpay Test Mode credentials are configured locally. Never use Live credentials. Before any deployment, identify a free hosting setup that meets the app's needs and verify its current terms, limits, privacy, and costs; deploy only fictional data with secrets outside Git. The AWS/Atlas staging proposal is deferred and unprovisioned. The ₹35,000/month ceiling and recovery values are planning history only, not authorization to spend. Recheck dependency advisories and define session/token protections before public access.
 
 ### 4. Backup and restore operations
 
-Select the managed MongoDB service and backup method; define retention, encryption, access control, recovery point objective (maximum acceptable data loss), and recovery time objective (maximum acceptable downtime). Document who can restore, how to restore into an isolated environment, how to validate tenant/workflow records, and perform a timed restore drill before launch.
+For local development, keep manual development data separate from disposable integration-test databases. Use the guarded test setup in [Local MongoDB Replica-Set Setup](LOCAL_MONGODB_REPLICA_SET_SETUP.md); never point test variables to the normal development database. Cloud backup targets (7-day PITR, hourly snapshots retained at least 7 days, daily snapshots retained 35 days, and the proposed RPO/RTO) belong only to the deferred AWS/Atlas proposal. They are not configured or a reason to provision paid services now.
+
+Review the [Staging and Operations Proposal](STAGING_OPERATIONS_PROPOSAL.md) as deferred planning material only. Current direction is local zero-cost development; no cloud resources or paid database services are authorized or provisioned.
 
 ## Decisions needed to make production work concrete
 
@@ -37,9 +39,9 @@ Select the managed MongoDB service and backup method; define retention, encrypti
 | --- | --- |
 | Email | Provider direction selected: local Mailpit, then evaluate SES in Mumbai. Still needed: verified sender/domain and public app URL for links |
 | Billing | Razorpay Test Mode only. Approved monthly base prices: Pilot ₹999, Team ₹2,999, Business ₹6,999, before applicable GST. Still needed: tax/invoicing, refund/proration terms, and final commercial policy |
-| Hosting | Planning target selected: AWS Mumbai (`ap-south-1`). Still needed: account/operator, domain/DNS owner, staging and production environment plan |
-| Monitoring | Error/uptime provider, alert destination, and responsible operator |
-| Recovery | Managed database/backup approach, retention, recovery point objective, and recovery time objective |
+| Hosting | Local development is the active path. AWS/Atlas staging is deferred. If deployment becomes necessary, first assess a free hosting setup against current provider terms, limits, technical needs, and costs. |
+| Monitoring | No cloud monitoring is configured. Choose an alert service and responders only as part of a future deployment plan. |
+| Recovery | Keep disposable integration databases separate from manual development data. Cloud backup targets remain deferred planning notes and are not configured. |
 | Legal and operations | Approval of terms/privacy drafts, data retention/deletion rules, support contact, and incident response owner |
 
 ## Release gates

@@ -17,6 +17,7 @@ module.exports = (err, req, res, next) => {
     return res.status(err.status).json({
       success: false,
       ...(err.code ? { code: err.code } : {}),
+      ...(err.details ? { details: err.details } : {}),
       message: err.message
     });
   }

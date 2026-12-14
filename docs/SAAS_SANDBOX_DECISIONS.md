@@ -1,6 +1,6 @@
 # WareFlow SaaS Sandbox Decisions
 
-**Status:** India-first pilot provider direction and monthly INR base prices approved for Test Mode checkout. This does not approve production payments, tax calculation/invoicing, legal terms, or cloud resources. Plan limits and lifecycle rules remain provisional.
+**Status:** Local zero-cost development is the current path. India-first pilot provider direction and monthly INR base prices are approved for Test Mode checkout only. This does not approve production payments, tax calculation/invoicing, legal terms, or cloud resources. Plan limits and lifecycle rules remain provisional.
 
 ## Provider choices
 
@@ -9,7 +9,7 @@
 | Local email during development | Mailpit, installed for local use | Capture invitation, verification, and recovery messages in a local inbox; deliver to no real recipients. |
 | Later email evaluation | Amazon SES in Mumbai (`ap-south-1`) | Evaluate only after local flows work. The SES sandbox permits only verified recipients (or its mailbox simulator), up to 200 messages per 24 hours and 1 message per second. This is not suitable for arbitrary pilot invitations. |
 | Payments | Razorpay Test Mode | Use simulated transactions and test webhooks only. Test and Live modes use separate keys; do not add Live keys or enable real payments in this project step. |
-| Hosting target | AWS Mumbai (`ap-south-1`) | Planning target only. No account, service, network, database, or other cloud resource is created by this decision. |
+| Hosting | Local development; no deployment selected | Keep MongoDB local. AWS/Atlas staging is deferred and unprovisioned. Before deployment, evaluate a free hosting option against current terms, limits, technical needs, and costs. |
 
 References: [SES Mumbai endpoint and regional details](https://docs.aws.amazon.com/general/latest/gr/ses.html), [SES sandbox limits](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html), [Razorpay Test and Live modes](https://d6xcmfyh68wv8.cloudfront.net/docs/payments/dashboard/test-live-modes/), [Razorpay webhook testing and signatures](https://razorpay.com/docs/webhooks/validate-test/).
 
@@ -56,9 +56,9 @@ When a limit is reached, block creating or restoring the resource that exceeds i
 
 1. **Completed:** Build and verify invitation, email-verification, and password-recovery flows using fictional users, the local inbox catcher, and a disposable replica-set database. See [WareFlow Test Report](WAREFLOW_TEST_REPORT.md).
 2. **Implemented provisionally:** Enforce the trial, grace, cancellation, and usage limits server-side. Approved monthly plan prices are recorded in the billing catalog.
-3. **Implemented for Test Mode:** Company Admin checkout creates a server-priced INR order; checkout responses are signature-verified but do not activate access. A signed, deduplicated `payment.captured` webhook activates one month only when its order, amount, and currency match the stored order. Local replica-set tests mock the Razorpay Orders API and use synthetic signed events; they do not prove a Dashboard-configured Razorpay Test Mode transaction. Configure only local `rzp_test_` API keys and a Test Mode webhook secret for that provider pass. No Live keys or real charges.
+3. **Implemented for Test Mode:** Company Admin checkout creates a server-priced INR order; checkout responses are signature-verified but do not activate access. A signed, deduplicated `payment.captured` webhook activates one month only when its order, amount, and currency match the stored order. Local replica-set tests mock the Razorpay Orders API and use synthetic signed events; they do not prove a Dashboard-configured Razorpay Test Mode transaction. Checkout remains disabled unless private `rzp_test_` API keys and a Test Mode webhook secret are configured locally. Never commit secrets or use Live keys or real charges.
 4. Evaluate SES in Mumbai separately after the local email adapter works; keep test recipients controlled until delivery settings and account access are reviewed.
-5. Prepare staging, monitoring, backup, and restore plans without provisioning or deploying resources until the launch operator approves a concrete deployment plan.
+5. Continue using existing fictional data for manual local development and separate disposable databases for integration tests. Before any deployment, verify the chosen free host's current terms and limits, keep secrets out of Git, and deploy fictional data only. The AWS/Atlas staging proposal is deferred; do not provision it.
 
 ## Explicitly not approved
 

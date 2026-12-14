@@ -121,7 +121,9 @@ async function start() {
   await mongoose.connect(mongoUri);
   await Promise.all([
     require('./model/RazorpayWebhookEvent').createIndexes(),
-    require('./model/BillingOrder').createIndexes()
+    require('./model/BillingOrder').createIndexes(),
+    require('./model/CouponRedemption').createIndexes(),
+    require('./model/CouponCampaign').createIndexes()
   ]);
   const startupLease = await acquireApplicationWriteLease(mongoose.connection.db);
   if (!startupLease) throw new Error('Startup is blocked because a company migration currently holds the application write freeze. Retry after maintenance completes.');

@@ -18,7 +18,7 @@ const emptyEmployeeForm = {
   reason: '',
 };
 
-export default function Team({ companyId, permissionCatalog = [] }) {
+export default function Team({ companyId, permissionCatalog = [], onUpgrade }) {
   const [members, setMembers] = useState([]);
   const [invitations, setInvitations] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
@@ -31,6 +31,7 @@ export default function Team({ companyId, permissionCatalog = [] }) {
   const [addingEmployee, setAddingEmployee] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [limitDetails, setLimitDetails] = useState(null);
 
   const selected = members.find((member) => member.user?.id === selectedId) || null;
   const permissions = useMemo(() => [...new Set(permissionCatalog)].sort(), [permissionCatalog]);
@@ -62,6 +63,11 @@ export default function Team({ companyId, permissionCatalog = [] }) {
 
   useEffect(() => {
     loadMembers();
+    const pending = sessionStorage.getItem('wf.pendingInvite');
+    if (pending) {
+      try { setEmployeeForm(JSON.parse(pending)); setNotice('Your invitation details were restored. Upgrade completed; retry the invitation when ready.'); }
+      catch { sessionStorage.removeItem('wf.pendingInvite'); }
+    }
   }, [companyId]);
 
   useEffect(() => {
@@ -132,9 +138,16 @@ export default function Team({ companyId, permissionCatalog = [] }) {
         reason: employeeForm.reason.trim(),
       });
       setEmployeeForm(emptyEmployeeForm);
+      sessionStorage.removeItem('wf.pendingInvite');
+      setLimitDetails(null);
       setNotice('If the address can receive WareFlow invitations, a one-time link will arrive shortly.');
       await loadMembers();
     } catch (requestError) {
+      const info = requestError.response?.data;
+      if (info?.code === 'SUBSCRIPTION_LIMIT_REACHED' && info.details) {
+        sessionStorage.setItem('wf.pendingInvite', JSON.stringify({ ...employeeForm, email }));
+        setLimitDetails(info.details);
+      }
       setError(getApiError(requestError));
     } finally {
       setAddingEmployee(false);
@@ -175,6 +188,7 @@ export default function Team({ companyId, permissionCatalog = [] }) {
       {error && (
         <div className="data-error" role="alert">
           {error}
+          {limitDetails && <div className="team-upgrade-prompt"><p>Current plan: <strong>{limitDetails.plan}</strong> · {limitDetails.used} of {limitDetails.limit} {limitDetails.resource} used.{limitDetails.checkoutInProgress && ' A checkout is already in progress; you can resume it from the plans page.'}</p><button type="button" onClick={onUpgrade}>{limitDetails.checkoutInProgress ? 'Resume checkout' : 'Upgrade plan'}</button></div>}
         </div>
       )}
       {notice && (

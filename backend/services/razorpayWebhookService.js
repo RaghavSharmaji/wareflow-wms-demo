@@ -79,7 +79,18 @@ async function acceptWebhook({ rawBody, signature, eventId, secret = process.env
         outcome = { duplicate: false, processed: false, ignored: true };
       };
 
-      if (payload.event !== 'payment.captured') {
+      if (payload.event === 'payment.failed' && /^order_[A-Za-z0-9]+$/.test(providerOrderId || '')) {
+        const failed = await BillingOrder.findOneAndUpdate({ providerOrderId, status: 'pending' }, {
+          $set: { status: 'failed', activeCheckout: false }
+        }, { new: true, session });
+        if (!failed) ignore('failed_payment_order_not_pending');
+        else {
+          eventRecord.processingStatus = 'processed';
+          eventRecord.decision = 'payment_failed';
+          eventRecord.decisionReason = null;
+          outcome = { duplicate: false, processed: true, failed: true };
+        }
+      } else if (payload.event !== 'payment.captured') {
         ignore('unhandled_event_type');
       } else if (!payment || !/^pay_[A-Za-z0-9]+$/.test(providerPaymentId || '')
         || !/^order_[A-Za-z0-9]+$/.test(providerOrderId || '')
@@ -92,7 +103,7 @@ async function acceptWebhook({ rawBody, signature, eventId, secret = process.env
           ignore('local_checkout_order_not_found');
         } else if (order.status === 'captured') {
           ignore('checkout_order_already_captured');
-        } else if (!['pending', 'expired'].includes(order.status)
+        } else if (!['pending', 'expired', 'failed'].includes(order.status)
           || payment.amount !== order.amountPaise || payment.currency !== order.currency) {
           ignore('checkout_amount_currency_or_status_mismatch');
         } else {
@@ -101,7 +112,7 @@ async function acceptWebhook({ rawBody, signature, eventId, secret = process.env
           const now = new Date();
           const paidStart = subscription.status === 'active' && subscription.paidThroughAt > now
             ? subscription.paidThroughAt : now;
-          const changedOrder = await BillingOrder.updateOne({ _id: order._id, status: { $in: ['pending', 'expired'] } }, {
+          const changedOrder = await BillingOrder.updateOne({ _id: order._id, status: { $in: ['pending', 'expired', 'failed'] } }, {
             $set: {
               status: 'captured', activeCheckout: false, providerPaymentId,
               capturedAt: now, paymentCapturedEventId: eventId.trim()

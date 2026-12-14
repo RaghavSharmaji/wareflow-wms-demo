@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -49,17 +49,49 @@ const MOVEMENT_META = {
   adjustment: { label: 'Stock adjusted', tone: 'violet', icon: Activity },
 };
 
-const ROLE_DISPLAY = {
-  company_admin: { label: 'Company Admin', eyebrow: 'EXECUTIVE WORKSPACE', subtitle: 'Monitor multi-warehouse inventory, team operations, and fulfillment health.' },
-  warehouse_manager: { label: 'Warehouse Manager', eyebrow: 'WAREHOUSE OPERATIONS', subtitle: 'Coordinate inbound putaway, storage capacity, and outbound fulfillment.' },
-  inventory_manager: { label: 'Inventory Manager', eyebrow: 'INVENTORY CONTROL', subtitle: 'Track stock availability, quarantine balances, and reorder priorities.' },
-  procurement_manager: { label: 'Procurement Manager', eyebrow: 'INBOUND PROCUREMENT', subtitle: 'Manage supplier purchase orders, GRN receipts, and stock replenishment.' },
-  warehouse_staff: { label: 'Warehouse Staff', eyebrow: 'FLOOR EXECUTION', subtitle: 'Execute pending putaway, inspection, picking, and dispatch tasks.' },
-  auditor: { label: 'Auditor · Read Only', eyebrow: 'COMPLIANCE & AUDIT', subtitle: 'Inspect authorized stock balances, quality rejects, and movement trails.' },
-};
-
 function fmtNum(val) {
   return val == null ? 'Unavailable' : Number(val).toLocaleString('en-IN');
+}
+
+function AnimatedValue({ value, fallback = '—' }) {
+  const numericValue = value == null || value === '' ? null : Number(value);
+  const [displayValue, setDisplayValue] = useState(0);
+
+  useEffect(() => {
+    if (!Number.isFinite(numericValue)) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const frame = window.requestAnimationFrame(() => setDisplayValue(numericValue));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    let frame;
+    const startedAt = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startedAt) / 700);
+      setDisplayValue(Math.round(numericValue * (1 - (1 - progress) ** 3)));
+      if (progress < 1) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [numericValue]);
+
+  return <>{numericValue == null || !Number.isFinite(numericValue) ? fallback : Number(displayValue ?? 0).toLocaleString('en-IN')}</>;
+}
+
+function DashboardMetric({ icon: Icon, label, value, fallback, suffix = '', detail, onClick, tone = 'cyan' }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag
+      className={`wf-control-metric wf-control-metric-${tone} ${onClick ? 'is-clickable' : ''}`}
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      aria-label={onClick ? `${label}: ${value == null ? fallback : `${Number(value).toLocaleString('en-IN')}${suffix}`}` : undefined}
+    >
+      <span className="wf-control-metric-icon"><Icon size={16} aria-hidden="true" /></span>
+      <span className="wf-control-metric-label">{label}</span>
+      <strong className="wf-control-metric-value"><AnimatedValue value={value} fallback={fallback} />{value != null ? suffix : ''}</strong>
+      <span className="wf-control-metric-detail">{detail}</span>
+    </Tag>
+  );
 }
 
 function StockAlertsCard({ lowStockItems, onNavigate, canViewInventory }) {
@@ -431,8 +463,6 @@ export default function RoleDashboards({
   onOpenPage,
 }) {
   const can = (perm) => effectivePermissions.includes(perm);
-  const roleMeta = ROLE_DISPLAY[role] || ROLE_DISPLAY.warehouse_staff;
-
   const lowStockItems = dashboardProducts.filter(
     (p) => p.reorderLevel > 0 && p.stock <= p.reorderLevel
   );
@@ -537,10 +567,21 @@ export default function RoleDashboards({
     dashboardSummary?.occupiedLocationCount ??
     locations.filter((loc) => loc.status === 'occupied').length;
   const totalConfiguredLocations = dashboardSummary?.locationCount ?? locations.length;
+  const totalLocationCapacity = locations.reduce((sum, location) => sum + Number(location.maxSize || 0), 0);
+  const occupiedLocationCapacity = locations.reduce((sum, location) => sum + Number(location.size || 0), 0);
+  const capacityUsedPercent = totalLocationCapacity > 0
+    ? Math.min(100, Math.round((occupiedLocationCapacity / totalLocationCapacity) * 100))
+    : null;
+  const capacityFallback = totalConfiguredLocations > 0
+    ? `${fmtNum(totalOccupiedBins)} / ${fmtNum(totalConfiguredLocations)}`
+    : '—';
+  const capacityDetail = totalLocationCapacity > 0
+    ? `${fmtNum(occupiedLocationCapacity)} of ${fmtNum(totalLocationCapacity)} configured units used`
+    : `${fmtNum(totalOccupiedBins)} of ${fmtNum(totalConfiguredLocations)} locations occupied · capacity not configured`;
+  const totalOnHand = dashboardSummary?.totalOnHandQuantity ?? dashboardProducts.reduce((sum, product) => sum + Number(product.onHand || 0), 0);
+  const totalAvailable = dashboardSummary?.totalAvailableQuantity ?? dashboardProducts.reduce((sum, product) => sum + Number(product.stock || 0), 0);
   const actionableGrns = grns.filter((g) => (g.lines || []).some((l) => Number(l.putawayQuantity || 0) < Number(l.receivedQuantity || 0)));
   const actionableOrders = orders.filter((o) => ['submitted', 'partially_reserved', 'reserved', 'picking', 'picked', 'packed'].includes(o.status));
-  const firstName = String(userName || activeCompany?.name || 'Team').trim().split(/\s+/)[0];
-
   const heroCards = (() => {
     if (role === 'inventory_manager') {
       return [
@@ -605,91 +646,11 @@ export default function RoleDashboards({
     ];
   })();
 
-  const renderActions = () => {
-    if (role === 'company_admin' || role === 'inventory_manager') {
-      return (
-        <>
-          {can('reports.view') && (
-            <button type="button" className="wf-secondary-btn" onClick={() => onOpenPage('Reports')}>
-              Reports
-            </button>
-          )}
-          {can('products.create') && (
-            <button type="button" className="primary-btn" onClick={() => onOpenPage('Products')}>
-              <Plus size={17} /> Add Product
-            </button>
-          )}
-        </>
-      );
-    }
-    if (role === 'procurement_manager') {
-      return (
-        <>
-          {can('receiving.view') && (
-            <button type="button" className="wf-secondary-btn" onClick={() => onOpenPage('Receiving')}>
-              Receiving
-            </button>
-          )}
-          {can('purchaseOrders.create') && (
-            <button type="button" className="primary-btn" onClick={() => onOpenPage('Purchase Orders')}>
-              <Plus size={17} /> Purchase Orders
-            </button>
-          )}
-        </>
-      );
-    }
-    if (role === 'warehouse_manager' || role === 'warehouse_staff') {
-      return (
-        <>
-          {can('receiving.view') && (
-            <button type="button" className="wf-secondary-btn" onClick={() => onOpenPage('Receiving')}>
-              <ClipboardPlus size={16} /> Receiving
-            </button>
-          )}
-          {can('orders.view') && (
-            <button type="button" className="primary-btn" onClick={() => onOpenPage('Orders')}>
-              <Truck size={16} /> Outbound Orders
-            </button>
-          )}
-        </>
-      );
-    }
-    if (role === 'auditor') {
-      return (
-        <>
-          <span className="wf-readonly-pill">
-            <ShieldCheck size={14} /> Read-Only Audit Access
-          </span>
-          {can('reports.view') && (
-            <button type="button" className="primary-btn" onClick={() => onOpenPage('Reports')}>
-              View Full Reports
-            </button>
-          )}
-        </>
-      );
-    }
-    return null;
-  };
-
   return (
-    <section className="dashboard-body wf-role-dashboard">
+    <section className="dashboard-body wf-role-dashboard wf-control-dashboard">
       {role === 'company_admin' && activeCompanyId && (
         <CompanyOnboarding companyId={activeCompanyId} onOpenPage={onOpenPage} />
       )}
-
-      {/* REFERENCE IMAGE 1 WELCOME HERO HEADER */}
-      <header className="wf-welcome-header">
-        <div>
-          <h1>
-            Welcome <span className="wf-welcome-accent">{firstName}</span>
-          </h1>
-          <p className="wf-welcome-subtitle">
-            {roleMeta.label}
-            {activeCompany?.name ? ` · ${activeCompany.name}` : ''} — {roleMeta.subtitle}
-          </p>
-        </div>
-        <div className="wf-page-actions">{renderActions()}</div>
-      </header>
 
       {/* REFERENCE IMAGE 1 HERO ANALYTICS GRID: SEGMENTED PILL CHART + VIOLET/PINK CARDS + STORAGE CARD */}
       <div className="wf-hero-analytics-grid">
@@ -723,6 +684,17 @@ export default function RoleDashboards({
             onAction={can('locations.view') ? () => onOpenPage('Locations') : undefined}
           />
         </div>
+      </div>
+
+      <div className="wf-control-metric-grid" aria-label="Warehouse performance summary">
+        <DashboardMetric icon={Boxes} label="Total inventory" value={totalOnHand} suffix=" units" detail="On-hand across recorded stock" onClick={can('inventory.view') ? () => onOpenPage('Inventory') : undefined} />
+        <DashboardMetric icon={Package} label="Total products" value={dashboardSummary?.productCount ?? dashboardProducts.length} detail="Products in your workspace" onClick={can('products.view') ? () => onOpenPage('Products') : undefined} tone="blue" />
+        <DashboardMetric icon={CheckCircle2} label="Available stock" value={totalAvailable} suffix=" units" detail="Ready to allocate" onClick={can('inventory.view') ? () => onOpenPage('Inventory') : undefined} tone="green" />
+        <DashboardMetric icon={AlertTriangle} label="Low stock alerts" value={can('inventory.view') ? lowStockItems.length : null} detail="At or below reorder point" onClick={can('inventory.view') ? () => onOpenPage('Inventory') : undefined} tone={lowStockItems.length > 0 ? 'amber' : 'green'} />
+        <DashboardMetric icon={ClipboardList} label="Pending orders" value={dashboardOperational.openOrders} detail="Not delivered or cancelled" onClick={can('orders.view') ? () => onOpenPage('Orders') : undefined} tone="blue" />
+        <DashboardMetric icon={CheckCircle2} label="Completed orders" value={can('orders.view') ? completedOrders.length : null} detail="Dispatched or delivered" onClick={can('orders.view') ? () => onOpenPage('Orders') : undefined} tone="green" />
+        <DashboardMetric icon={Warehouse} label="Warehouse capacity" value={capacityUsedPercent} fallback={capacityFallback} suffix={capacityUsedPercent == null ? '' : '%'} detail={capacityDetail} onClick={can('locations.view') ? () => onOpenPage('Locations') : undefined} tone="cyan" />
+        <DashboardMetric icon={Truck} label="Total shipments" value={can('shipping.view') ? roleExtras.shipmentsCount : null} detail="Dispatched shipment records" onClick={can('shipping.view') ? () => onOpenPage('Orders') : undefined} tone="violet" />
       </div>
 
       {/* REFERENCE IMAGE 1 STOCK SPOTLIGHT + ORDERS / QUEUE ROW */}
@@ -800,7 +772,7 @@ export default function RoleDashboards({
             />
           </div>
 
-          <div className="wf-dash-grid-3">
+          <div className="wf-dash-grid-3 wf-analytics-grid">
             <DonutBreakdownCard
               title="Catalog Stock Health"
               subtitle="SKUs by reorder status"
@@ -866,7 +838,7 @@ export default function RoleDashboards({
             />
           </div>
 
-          <div className="wf-dash-grid-2">
+          <div className="wf-dash-grid-2 wf-analytics-grid">
             <HorizontalBarList
               title="Outbound Order Pipeline"
               subtitle="Live order distribution by fulfillment stage"
@@ -929,7 +901,7 @@ export default function RoleDashboards({
             />
           </div>
 
-          <div className="wf-dash-grid-3">
+          <div className="wf-dash-grid-3 wf-analytics-grid">
             <DonutBreakdownCard
               title="Stock Health Overview"
               subtitle="SKU availability against reorder levels"
@@ -988,7 +960,7 @@ export default function RoleDashboards({
             />
           </div>
 
-          <div className="wf-dash-grid-2">
+          <div className="wf-dash-grid-2 wf-analytics-grid">
             <HorizontalBarList
               title="Purchase Order Pipeline"
               subtitle="Supplier orders grouped by receiving status"
@@ -1211,7 +1183,7 @@ export default function RoleDashboards({
             />
           </div>
 
-          <div className="wf-dash-grid-2">
+          <div className="wf-dash-grid-2 wf-analytics-grid">
             <HorizontalBarList
               title="Audited Movement Totals"
               subtitle="All recorded stock-in, dispatch, quarantine, and adjustment volumes"

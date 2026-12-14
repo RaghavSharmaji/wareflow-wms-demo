@@ -1,6 +1,7 @@
 const express = require('express');
 const asyncHandler = require('../middleware/asyncHandler');
 const { billingSummary, createCheckoutOrder, verifyCheckoutResponse } = require('../services/billingService');
+const { redeemPrivateCoupon } = require('../services/privateCouponService');
 
 const router = express.Router();
 
@@ -26,6 +27,11 @@ router.post('/verify-checkout', asyncHandler(async (req, res) => {
     paymentId: req.body?.razorpay_payment_id,
     signature: req.body?.razorpay_signature
   });
+  return res.json({ success: true, data: result });
+}));
+
+router.post('/redeem-coupon', asyncHandler(async (req, res) => {
+  const result = await redeemPrivateCoupon({ companyId: req.tenant.companyId, actorId: req.auth.id, submittedCode: req.body?.code });
   return res.json({ success: true, data: result });
 }));
 

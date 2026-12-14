@@ -34,8 +34,8 @@ const WORKFLOW_STAGES = [
   "delivered",
 ];
 
-function Orders({ permissions = [] }) {
-  const [tab, setTab] = useState("orders");
+function Orders({ permissions = [], initialTab = "orders" }) {
+  const [tab, setTab] = useState(initialTab);
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);

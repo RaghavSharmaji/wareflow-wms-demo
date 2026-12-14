@@ -11,7 +11,9 @@ const testKeyId = 'rzp_test_wareflowfixture123';
 const testKeySecret = 'disposable-razorpay-test-key-secret';
 const testWebhookSecret = 'disposable-razorpay-test-webhook-secret';
 const oldEnvironment = {};
-const envKeys = ['SECRET_OR_KEY', 'RAZORPAY_MODE', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'];
+const envKeys = ['SECRET_OR_KEY', 'RAZORPAY_MODE', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET',
+  'WAREFLOW_PRIVATE_COUPON_CODE', 'WAREFLOW_PRIVATE_COUPON_COMPANY_ID', 'WAREFLOW_PRIVATE_COUPON_ACCOUNT_ID',
+  'WAREFLOW_PRIVATE_COUPON_PLAN', 'WAREFLOW_PRIVATE_COUPON_EXPIRES_AT', 'WAREFLOW_PRIVATE_COUPON_MAX_REDEMPTIONS', 'WAREFLOW_PRIVATE_COUPON_CAMPAIGN'];
 envKeys.forEach(key => { oldEnvironment[key] = process.env[key]; });
 process.env.SECRET_OR_KEY = 'wareflow-billing-integration-test-secret';
 
@@ -75,7 +77,8 @@ suite('Razorpay Test Mode checkout and captured-event processing (disposable rep
     WebhookEvent = require('../model/RazorpayWebhookEvent');
     await Promise.all([
       Company.syncIndexes(), CompanyMembership.syncIndexes(), User.syncIndexes(),
-      Subscription.syncIndexes(), BillingOrder.syncIndexes(), WebhookEvent.syncIndexes()
+      Subscription.syncIndexes(), BillingOrder.syncIndexes(), WebhookEvent.syncIndexes(),
+      require('../model/CouponRedemption').syncIndexes(), require('../model/CouponCampaign').syncIndexes()
     ]);
   }, 30000);
 
@@ -161,6 +164,26 @@ suite('Razorpay Test Mode checkout and captured-event processing (disposable rep
     expect(await BillingOrder.countDocuments({ companyId: company._id, activeCheckout: true })).toBe(1);
   });
 
+  test('allows an active subscriber to upgrade and applies new entitlements on captured payment', async () => {
+    await createFixture('paid-upgrade');
+    const current = await Subscription.findOne({ companyId: company._id });
+    current.plan = 'pilot'; current.status = 'active'; current.paidThroughAt = new Date(Date.now() + 10 * 86400000);
+    await current.save();
+    const paidThrough = current.paidThroughAt;
+    const orderId = await mockProviderOrder('team');
+    const created = await request(app).post('/api/billing/checkout').set('Authorization', token)
+      .set('X-Company-Id', String(company._id)).set('Idempotency-Key', 'billing-paid-upgrade-01').send({ planId: 'team' });
+    expect(created.status).toBe(201);
+    const paymentId = `pay_upgrade${crypto.randomBytes(4).toString('hex')}`;
+    const captured = await postWebhook({ event: 'payment.captured', payload: { payment: { entity: {
+      id: paymentId, order_id: orderId, status: 'captured', amount: 299900, currency: 'INR'
+    } } } }, 'evt-billing-paid-upgrade-001');
+    expect(captured.body.processed).toBe(true);
+    const upgraded = await Subscription.findOne({ companyId: company._id }).lean();
+    expect(upgraded.plan).toBe('team');
+    expect(upgraded.paidThroughAt.getTime()).toBeGreaterThan(paidThrough.getTime());
+  });
+
   test('checkout signature verification never activates access before a captured webhook', async () => {
     await createFixture('callback');
     const orderId = await mockProviderOrder('pilot');
@@ -236,5 +259,73 @@ suite('Razorpay Test Mode checkout and captured-event processing (disposable rep
     }
     expect([authorized.body.ignored, wrongAmount.body.ignored, unknownOrder.body.ignored]).toEqual([true, true, true]);
     expect((await Subscription.findOne({ companyId: company._id }).lean()).status).toBe('trialing');
+  });
+
+  test('limit reached → coupon upgrade → invitation retry preserves the intended action', async () => {
+    await createFixture('coupon-retry');
+    const colleagues = await User.create([
+      { name: 'Seat Two', email: `seat2-${company._id}@example.test`, password: 'test-password-hash', role: 'staff', accountStatus: 'active' },
+      { name: 'Seat Three', email: `seat3-${company._id}@example.test`, password: 'test-password-hash', role: 'staff', accountStatus: 'active' }
+    ]);
+    await CompanyMembership.create(colleagues.map(person => ({ companyId: company._id, userId: person._id, role: 'staff', status: 'active' })));
+    const invite = () => request(app).post(`/api/companies/${company._id}/invitations`)
+      .set('Authorization', token).set('X-Company-Id', String(company._id))
+      .send({ email: 'new-hire@example.test', role: 'company_admin', assignedWarehouseIds: [], reason: 'Increase warehouse coverage for the team' });
+    const blocked = await invite();
+    expect(blocked.status).toBe(403);
+    expect(blocked.body).toMatchObject({ code: 'SUBSCRIPTION_LIMIT_REACHED', details: { plan: 'pilot', resource: 'seats', used: 3, limit: 3 } });
+    Object.assign(process.env, {
+      WAREFLOW_PRIVATE_COUPON_CODE: 'private-test-coupon-keep-local-001',
+      WAREFLOW_PRIVATE_COUPON_COMPANY_ID: String(company._id), WAREFLOW_PRIVATE_COUPON_ACCOUNT_ID: String(user._id),
+      WAREFLOW_PRIVATE_COUPON_PLAN: 'team', WAREFLOW_PRIVATE_COUPON_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
+      WAREFLOW_PRIVATE_COUPON_MAX_REDEMPTIONS: '1', WAREFLOW_PRIVATE_COUPON_CAMPAIGN: `retry-${company._id}`
+    });
+    const redeemed = await request(app).post('/api/billing/redeem-coupon')
+      .set('Authorization', token).set('X-Company-Id', String(company._id)).send({ code: process.env.WAREFLOW_PRIVATE_COUPON_CODE });
+    expect(redeemed.status).toBe(200);
+    expect((await Subscription.findOne({ companyId: company._id }).lean())).toMatchObject({ plan: 'team', status: 'active', couponRedemptionId: expect.any(mongoose.Types.ObjectId) });
+    expect(await require('../model/AuditLog').countDocuments({ companyId: company._id, action: 'company.subscription.coupon-redeemed' })).toBe(1);
+    expect((await invite()).status).toBe(202);
+  });
+
+  test('private coupon rejects another company or account and an expired code', async () => {
+    await createFixture('coupon-owner');
+    Object.assign(process.env, {
+      WAREFLOW_PRIVATE_COUPON_CODE: 'private-test-coupon-keep-local-002',
+      WAREFLOW_PRIVATE_COUPON_COMPANY_ID: String(company._id), WAREFLOW_PRIVATE_COUPON_ACCOUNT_ID: String(user._id),
+      WAREFLOW_PRIVATE_COUPON_PLAN: 'business', WAREFLOW_PRIVATE_COUPON_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
+      WAREFLOW_PRIVATE_COUPON_MAX_REDEMPTIONS: '1', WAREFLOW_PRIVATE_COUPON_CAMPAIGN: `owner-${company._id}`
+    });
+    const ownerCompanyId = String(company._id);
+    const ownerUserId = String(user._id);
+    const other = await createFixture('coupon-other');
+    const wrongCompany = await request(app).post('/api/billing/redeem-coupon').set('Authorization', token)
+      .set('X-Company-Id', String(other.company._id)).send({ code: process.env.WAREFLOW_PRIVATE_COUPON_CODE });
+    expect(wrongCompany.status).toBe(404);
+    const ownerToken = authHeader({ _id: ownerUserId });
+    await CompanyMembership.create({ companyId: ownerCompanyId, userId: other.user._id, role: 'company_admin', status: 'active' });
+    const wrongAccount = await request(app).post('/api/billing/redeem-coupon').set('Authorization', token)
+      .set('X-Company-Id', ownerCompanyId).send({ code: process.env.WAREFLOW_PRIVATE_COUPON_CODE });
+    expect(wrongAccount.status).toBe(404);
+    expect((await Subscription.findOne({ companyId: ownerCompanyId }).lean()).plan).toBe('pilot');
+    process.env.WAREFLOW_PRIVATE_COUPON_EXPIRES_AT = '2000-01-01T00:00:00.000Z';
+    const expiredAttempt = await request(app).post('/api/billing/redeem-coupon').set('Authorization', ownerToken)
+      .set('X-Company-Id', ownerCompanyId).send({ code: process.env.WAREFLOW_PRIVATE_COUPON_CODE });
+    expect(expiredAttempt.status).toBe(410);
+  });
+
+  test('signed payment.failed event closes checkout without activating a paid plan', async () => {
+    await createFixture('payment-failed');
+    const orderId = await mockProviderOrder('team');
+    const created = await request(app).post('/api/billing/checkout').set('Authorization', token)
+      .set('X-Company-Id', String(company._id)).set('Idempotency-Key', 'billing-failed-request-001').send({ planId: 'team' });
+    expect(created.status).toBe(201);
+    const failed = await postWebhook({ event: 'payment.failed', payload: { payment: { entity: {
+      id: 'pay_failed-fixture1', order_id: orderId, status: 'failed', amount: 299900, currency: 'INR'
+    } } } }, 'evt-billing-failed-001');
+    expect(failed.status).toBe(200);
+    expect(failed.body).toMatchObject({ processed: true, failed: true });
+    expect(await BillingOrder.findOne({ providerOrderId: orderId }).lean()).toMatchObject({ status: 'failed', activeCheckout: false });
+    expect((await Subscription.findOne({ companyId: company._id }).lean())).toMatchObject({ plan: 'pilot', status: 'trialing', paidThroughAt: null });
   });
 });

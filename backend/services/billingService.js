@@ -76,10 +76,6 @@ async function createCheckoutOrder({ companyId, actorId, planId, requestKey, now
   const company = await Company.findById(companyId).select('_id name status subscriptionId settings').lean();
   if (!company || company.status !== 'active') throw fail(403, 'An active company is required to check out.', 'COMPANY_UNAVAILABLE');
   const subscription = await ensureSubscription(company, now);
-  if (subscription.status === 'active' && subscription.paidThroughAt && subscription.paidThroughAt > now) {
-    throw fail(409, 'This company already has an active paid period.', 'SUBSCRIPTION_ALREADY_ACTIVE');
-  }
-
   const priorRequest = await BillingOrder.findOne({ companyId, requestKey });
   if (priorRequest) {
     if (priorRequest.plan !== planId) throw fail(409, 'This Idempotency-Key was already used for a different plan.', 'IDEMPOTENCY_KEY_REUSED');
@@ -174,6 +170,9 @@ async function verifyCheckoutResponse({ companyId, orderId, paymentId, signature
 
 async function billingSummary(companyId, now = new Date()) {
   const subscription = await subscriptionSummary(companyId, now);
+  await expireAbandonedCheckouts(companyId, now);
+  const config = (() => { try { return getTestConfig(); } catch (_) { return null; } })();
+  const pending = config ? await BillingOrder.findOne({ companyId, activeCheckout: true, status: 'pending', expiresAt: { $gt: now } }).lean() : null;
   return {
     subscription: {
       ...subscription,
@@ -184,7 +183,8 @@ async function billingSummary(companyId, now = new Date()) {
       razorpayOrderId: subscription.razorpayOrderId || null
     },
     plans: publicPlanCatalog(),
-    checkoutEnabled: isTestCheckoutConfigured(),
+    checkoutEnabled: Boolean(config),
+    openCheckout: pending ? publicOrder(pending, config.keyId) : null,
     billingMode: 'test',
     taxNotice: 'Approved plan prices are before applicable GST. GST calculation and invoicing are not part of this Test Mode checkout.'
   };

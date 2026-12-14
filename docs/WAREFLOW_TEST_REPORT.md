@@ -1,28 +1,28 @@
 # WareFlow Test and Quality Report
 
 **Run date:** 2026-12-09 (Asia/Calcutta)
-**Scope:** Current working tree, including local subscription checkout/webhook integration checks against fresh disposable MongoDB replica sets. No production connection or migration.
+**Scope:** Current working tree, including local subscription checkout/webhook and complete procurement/outbound workflow integration checks against fresh disposable MongoDB replica sets. No production connection or migration.
 
 ## Commands and results
 
 | Check | Result | Details |
 | --- | --- | --- |
-| `backend: node node_modules/jest/bin/jest.js --runInBand --forceExit` | Passed | 18 suites passed, 9 opt-in suites skipped; 322 tests passed, 38 skipped, 360 total, 0 failed. |
+| `backend: npm test -- --runInBand --forceExit` | Passed | 18 suites passed, 10 opt-in suites skipped; 322 tests passed, 41 skipped, 363 total, 0 failed. |
 | `frontend: npm run lint` | Passed with warnings | Exit code 0; no lint errors. Oxlint reports existing React effect/dependency warnings across Team, Products, Purchase Orders, Receiving, Super Admin Dashboard, and App. |
 | `frontend: npm run build` | Passed | Vite transformed 2,178 modules and produced a production bundle. |
 | `backend: npm test -- --runInBand test/roleActionMatrix.test.js test/tenantIsolation.test.js test/procurementPermissions.test.js` | Passed | 35 tests passed, including seven role/action cases and cross-company/unassigned-warehouse request-context denials. |
 | Responsive Chromium harness (`node .tmp/wareflow_mobile_smoke.cjs`) | Passed | 320, 375, and 768 px checks for navigation, profile and notification menus, Inventory/Products tables, and the New Product dialog. Temporary harness and screenshots were removed. |
 | `git diff --check` | Passed | No whitespace errors. Git emitted line-ending conversion notices for existing edited files. |
 | Frontend automated tests | Not configured | `frontend/package.json` has no test script and no frontend test directory was found. |
-| Opt-in replica-set suites | Passed separately | Company registration (3), membership transactions (5), ticket fulfillment (8), inventory reporting/dispatch replay (2), persisted authorization (2), account flows (3), subscription entitlements (7), webhook intake (3), and billing checkout/event processing (5): 38 tests passed against disposable local replica-set databases. |
+| Opt-in replica-set suites | Passed separately | Company registration (3), membership transactions (5), ticket fulfillment (8), inventory reporting/dispatch replay (2), persisted authorization (2), account flows (3), subscription entitlements (7), webhook intake (3), billing checkout/event processing (5), and procurement/outbound lifecycle (3): 41 tests passed against disposable local replica-set databases. |
 | Browser smoke | Passed for inbound/outbound and responsive viewports | Inventory and Reports agreed after inbound; dispatch and delivery deducted once. Mobile viewport checks at 320, 375, and 768 px passed after fixing header/popover overlap and dialog positioning; details below. |
 | Role/action API matrix | Passed | Seven roles checked at the middleware level with mocked request contexts and again through real routes with persisted disposable-database records; details and coverage limits below. |
 
 ## Test type and coverage
 
-The 322 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Nine opt-in integration suites are skipped by the regular run; all nine were run separately against disposable local replica-set databases.
+The 322 passed tests in the regular backend run are Jest unit, mocked service, API/Supertest, and script tests. These establish tested code paths under mocks; they are not all database integration tests. Ten opt-in integration suites are skipped by the regular run; they were run separately against disposable local replica-set databases.
 
-Nine replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all nine successfully:
+Ten replica-set suites are opt-in during the regular backend test run. Separate runs against disposable local replica-set databases completed all ten successfully:
 
 - `backend/test/companyRegistration.integration.test.js` — three tests passed.
 - `backend/test/membershipTransaction.integration.test.js` — five tests passed.
@@ -33,8 +33,9 @@ Nine replica-set suites are opt-in during the regular backend test run. Separate
 - `backend/test/subscriptionEntitlements.integration.test.js` — seven tests passed for persisted plan limits, trial/grace/cancellation transitions, local month boundaries, and denied writes.
 - `backend/test/razorpayWebhook.integration.test.js` — three tests passed for raw-byte signatures and deduplicated persisted event receipts.
 - `backend/test/billingCheckout.integration.test.js` — five tests passed for server-priced Test Mode orders, idempotency, callback signature checks, captured-event activation, duplicate event handling, and ignored mismatched events. The Razorpay Orders API was mocked; no external payment request or charge was made.
+- `backend/test/procurementWorkflow.integration.test.js` — three tests passed through real Express routes and persisted records. It verifies PO submit → receipt → inspection (9 accepted, 1 quarantined) → putaway → order → reserve/pick/pack → dispatch/delivery, matching inventory/report totals and movement history, duplicate request replay, and receipt/putaway rollback.
 
-During the ordinary test run, these nine suites were skipped because their opt-in environment variables were not configured:
+During the ordinary test run, these ten suites were skipped because their opt-in environment variables were not configured:
 
 - `backend/test/membershipTransaction.integration.test.js` — five live replica-set tests, gated by `WAREFLOW_M3_TEST_URI` and a loopback-only `wareflow_phase3_m3_test` database.
 - `backend/test/ticketFulfillment.integration.test.js` — eight live replica-set tests, gated by `WAREFLOW_TICKET_TEST_URI` and a loopback-only `wareflow_ticket_test` database.
@@ -45,8 +46,9 @@ During the ordinary test run, these nine suites were skipped because their opt-i
 - `backend/test/subscriptionEntitlements.integration.test.js` — seven live replica-set tests, gated by `WAREFLOW_SUBSCRIPTION_TEST_URI`.
 - `backend/test/razorpayWebhook.integration.test.js` — three live replica-set tests, gated by `WAREFLOW_RAZORPAY_WEBHOOK_TEST_URI`.
 - `backend/test/billingCheckout.integration.test.js` — five live replica-set tests, gated by `WAREFLOW_BILLING_TEST_URI`.
+- `backend/test/procurementWorkflow.integration.test.js` — three live replica-set tests, gated by `WAREFLOW_PROCUREMENT_WORKFLOW_TEST_URI` and a loopback-only database name containing `wareflow_procurement_workflow_test`.
 
-There is no live replica-set integration suite for the complete modern PO/GRN/inspection/putaway transaction flow. The new live suite verifies persisted inventory/report aggregation and outbound dispatch/delivery idempotency, but it does not exercise the entire inbound workflow end to end through those services.
+The complete modern inbound and outbound workflow now has dedicated replica-set coverage. The suite uses fictional persisted company, warehouse, user, supplier, SKU, and customer records and calls real routes and transaction services. Separate browser work remains useful for account invitation, email verification, and password recovery pages; those links have been exercised through API integration flows, not browser clicks.
 
 ## Role/action authorization checks (2026-12-08)
 
@@ -169,6 +171,16 @@ For exact isolated replica-set setup and test commands, follow [Local MongoDB Re
 - The pass verified that suite cleanup removes only Mailpit messages addressed to its three fictional fixture accounts, including cleanup before same-subject recovery/invitation requests and after the suite. Verification, password-recovery, and invitation links completed successfully.
 - Used a fresh local Mailpit database on `127.0.0.1:18025` (SMTP `11025`). MongoDB and Mailpit were stopped, their fresh temporary data directories removed, and all three test ports were confirmed closed. Port 27018 and existing local database directories were untouched.
 - No real email, payment credentials, charges, customer data, AWS resource, or production service was used.
+
+## Complete procurement and outbound workflow (2026-12-09)
+
+- `backend/test/procurementWorkflow.integration.test.js` — **3 passed** against a fresh one-member MongoDB 9.0.4 replica set on loopback port 27134. The URI was restricted to `wareflow_procurement_workflow_test`; fixtures were fictional and persisted only in that disposable database.
+- The first run exposed that `/api/inventory/movements` projected movement type and quantity but omitted saved before/after balance fields. The Inventory movement and Reports summary projections now include stock, on-hand, and quarantined before/after values.
+- The passing flow created/submitted a PO for 10, received 10, inspected 9 accepted and 1 damaged/quarantined, and put away 9. Saved pallets, `/api/inventory`, `/api/reports/summary`, and movement history agreed at **9 available, 10 on-hand, 1 quarantined** with receipt, quarantine, putaway, and stock-in movements.
+- The test continued with a fictional order for 4 units through reservation, pick, pack, dispatch, and delivery. Concurrent duplicate dispatch and replayed delivery created one dispatch movement only; final records and reports agreed at **5 available, 6 on-hand, 1 quarantined**, shipped quantity 4.
+- Concurrent receipt replay and putaway replay did not create duplicate receipts, pallets, or putaways. Injected receipt and putaway write failures returned errors and left purchase order, receipt, pallet, location, and inventory data unchanged. The error-handler console output for the two injected failures is expected test evidence.
+- `npm test -- --runInBand --forceExit`: **322 passed, 41 skipped, 0 failed**. The three workflow tests are opt-in and were run separately as above. Their dedicated URI was unset during the full-suite run.
+- MongoDB was stopped; port 27134 was confirmed closed; the disposable database and temporary logs were removed. No browser interaction was performed in this pass. Existing browser smoke coverage records inbound/outbound and responsive checks; account invitation, verification, and recovery UI clicks remain unverified.
 
 ## Approved monthly prices and Test Mode billing flow (2026-12-09)
 

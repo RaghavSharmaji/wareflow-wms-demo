@@ -3,6 +3,8 @@
   animation: wf-page-in 240ms var(--wf-ease) both;
 }
 
+.team-upgrade-prompt{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid #edc8c1}.team-upgrade-prompt p{margin:0}.team-upgrade-prompt button{border:0;border-radius:7px;background:#176f75;color:white;padding:9px 14px;font-weight:650;cursor:pointer;white-space:nowrap}
+
 .team-add-panel,
 .team-panel {
   margin-bottom: 20px;

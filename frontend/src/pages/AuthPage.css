@@ -4,27 +4,25 @@
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(ellipse at 14% 12%, rgba(139, 92, 246, 0.14), transparent 40%),
-    radial-gradient(ellipse at 86% 88%, rgba(59, 130, 246, 0.14), transparent 40%),
-    var(--wf-workspace);
+    radial-gradient(ellipse at 12% 8%, rgba(15, 118, 110, 0.08), transparent 42%),
+    var(--wf-paper, #f6f4f1);
 }
 
 .auth-shell {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
   width: min(100%, 940px);
-  background: var(--wf-card);
+  background: #fff;
   border: 1px solid var(--wf-border);
-  border-radius: 22px;
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: var(--wf-shadow-lg);
+  box-shadow: 0 24px 60px rgba(20, 23, 28, 0.08);
 }
 
 .auth-aside {
   background:
-    radial-gradient(circle at 18% 18%, rgba(139, 92, 246, 0.28), transparent 46%),
-    radial-gradient(circle at 86% 82%, rgba(236, 72, 153, 0.2), transparent 45%),
-    var(--wf-sidebar);
+    radial-gradient(circle at 18% 18%, rgba(15, 118, 110, 0.22), transparent 46%),
+    #171a1f;
   color: #ffffff;
   padding: 40px 36px;
   display: flex;
@@ -49,7 +47,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #c4b5fd;
+  color: #8fd4cc;
   font-size: 11px;
   font-weight: 600;
   margin-bottom: 14px;
@@ -86,7 +84,7 @@
 }
 
 .auth-aside-points svg {
-  color: #a78bfa;
+  color: #8fd4cc;
   flex-shrink: 0;
 }
 
@@ -211,20 +209,20 @@
   margin-top: 4px;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--wf-blue), var(--wf-violet));
+  background: #14171c;
   color: #ffffff;
   font-size: var(--text-base);
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: 0;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(59, 130, 246, 0.25);
-  transition: transform var(--wf-transition-fast), box-shadow var(--wf-transition-fast);
+  box-shadow: none;
+  transition: transform var(--wf-transition-fast), background var(--wf-transition-fast);
 }
 
 .auth-submit:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(59, 130, 246, 0.32);
+  background: #2a3038;
 }
 
 .auth-submit:disabled {

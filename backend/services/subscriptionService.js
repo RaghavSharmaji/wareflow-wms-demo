@@ -5,6 +5,7 @@ const CompanyMembership = require('../model/CompanyMembership');
 const Warehouse = require('../model/Warehouse');
 const Item = require('../model/Item');
 const Order = require('../model/Order');
+const BillingOrder = require('../model/BillingOrder');
 
 const TRIAL_MS = 14 * 24 * 60 * 60 * 1000;
 const GRACE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -234,13 +235,22 @@ async function assertWithinLimit(companyId, resource, now = new Date(), session)
     if (!lock || lock.matchedCount !== 1) throw fail(404, 'Company was not found.', 'COMPANY_NOT_FOUND');
   }
   const usage = await getUsage(companyId, resource, now, session);
-  assertUnderLimit(usage, subscription.plan);
+  try { assertUnderLimit(usage, subscription.plan); }
+  catch (error) {
+    if (error.code === 'SUBSCRIPTION_LIMIT_REACHED') {
+      const checkout = await BillingOrder.exists({ companyId, activeCheckout: true, status: 'pending', expiresAt: { $gt: now } }).session(session || null);
+      error.details.checkoutInProgress = Boolean(checkout);
+    }
+    throw error;
+  }
   return usage;
 }
 
 function assertUnderLimit(usage, plan = 'pilot') {
   if (usage.used < usage.limit) return;
-  throw fail(403, `The ${usage.resource} limit for the ${plan} plan has been reached. Upgrade or contact WareFlow support.`, 'SUBSCRIPTION_LIMIT_REACHED');
+  throw Object.assign(fail(403, `The ${usage.resource} limit for the ${plan} plan has been reached.`, 'SUBSCRIPTION_LIMIT_REACHED'), {
+    details: { resource: usage.resource, used: usage.used, limit: usage.limit, plan }
+  });
 }
 
 async function subscriptionSummary(companyId, now = new Date()) {

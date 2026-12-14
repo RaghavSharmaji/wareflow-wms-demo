@@ -91,6 +91,10 @@ router.get('/movements', asyncHandler(async (req, res) => {
         delta: '$movementLog.delta',
         stockBefore: '$movementLog.stockBefore',
         stockAfter: '$movementLog.stockAfter',
+        onHandBefore: '$movementLog.onHandBefore',
+        onHandAfter: '$movementLog.onHandAfter',
+        quarantinedBefore: '$movementLog.quarantinedBefore',
+        quarantinedAfter: '$movementLog.quarantinedAfter',
         reason: '$movementLog.reason',
         responsibleUser: '$movementLog.responsibleUser',
         createdAt: '$movementLog.createdAt'

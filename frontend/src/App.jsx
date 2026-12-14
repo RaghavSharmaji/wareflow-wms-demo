@@ -15,9 +15,12 @@ import CompanyRegistration from "./pages/CompanyRegistration";
 import RegistrationStatus from "./pages/RegistrationStatus";
 import LegalDraft from "./pages/LegalDraft";
 import AccountActionPage from "./pages/AccountActionPage";
+import BillingPlans from "./pages/BillingPlans";
 import { ProductThumbnail, StatusBadge } from "./components/ui";
 import { BrandLogo } from "./components/BrandLogo";
+import WarehouseLoader from "./components/WarehouseLoader";
 
+const LandingPage = lazy(() => import("./pages/LandingPage"));
 const SuperAdminDashboard = lazy(() => import("./pages/SuperAdminDashboard"));
 
 import {
@@ -58,6 +61,7 @@ const navGroups = [
     items: [
       { name: "Inventory", icon: Boxes, permission: "inventory.view" },
       { name: "Orders", icon: Truck, permission: "orders.view" },
+      { name: "Customers", icon: Users, permission: "customers.view" },
       { name: "Purchase Orders", icon: ClipboardList, permission: "purchaseOrders.view" },
       { name: "Receiving", icon: ClipboardPlus, permission: "receiving.view" },
     ],
@@ -107,6 +111,7 @@ function App() {
     grns: [],
     suppliers: [],
     members: [],
+    shipmentsCount: null,
   });
   const [companies, setCompanies] = useState([]);
   const [activeCompanyId, setActiveCompanyId] = useState(
@@ -328,6 +333,7 @@ function App() {
     const canPurchaseOrders = effectivePermissions.includes("purchaseOrders.view");
     const canReceiving = effectivePermissions.includes("receiving.view");
     const canSuppliers = effectivePermissions.includes("suppliers.view");
+    const canShipments = effectivePermissions.includes("shipping.view");
     const isCompanyAdminRole = activeCompany?.role === "company_admin";
 
     Promise.all([
@@ -340,6 +346,7 @@ function App() {
       canLocations ? api.get("/locations").catch(() => null) : Promise.resolve(null),
       canPurchaseOrders ? api.get("/purchase-orders").catch(() => null) : Promise.resolve(null),
       canReceiving ? api.get("/grns").catch(() => null) : Promise.resolve(null),
+      canShipments ? api.get("/shipments", { params: { limit: 1 } }).catch(() => null) : Promise.resolve(null),
       isCompanyAdminRole && activeCompanyId
         ? api.get(`/companies/${activeCompanyId}/members`).catch(() => null)
         : Promise.resolve(null),
@@ -355,6 +362,7 @@ function App() {
           locationsResponse,
           poResponse,
           grnResponse,
+          shipmentResponse,
           membersResponse,
         ]) => {
           if (cancelled) return;
@@ -417,6 +425,7 @@ function App() {
             grns: grnResponse?.data?.data || [],
             suppliers: Array.isArray(suppliers) ? suppliers : [],
             members: membersResponse?.data?.data || [],
+            shipmentsCount: Number.isFinite(shipmentResponse?.data?.count) ? shipmentResponse.data.count : null,
           });
         }
       )
@@ -432,6 +441,7 @@ function App() {
           grns: [],
           suppliers: [],
           members: [],
+          shipmentsCount: null,
         });
       });
 
@@ -549,19 +559,34 @@ function App() {
     return (
       <div className="auth-loading">
         <div className="wf-loading-card">
-          <BrandLogo variant="full" surface="dark" size="lg" />
-          <p>Checking your session…</p>
+          <WarehouseLoader />
         </div>
       </div>
     );
   }
   if (browserPath === "/register/company") return <CompanyRegistration onNavigate={navigatePath} />;
+  if (browserPath === "/plans" && session && !isSuperAdmin(session.user.role)) return <BillingPlans companyId={activeCompanyId} onBack={() => navigatePath("/")} />;
   if (["/verify-email", "/reset-password", "/accept-invitation"].includes(browserPath))
     return <AccountActionPage path={browserPath} onNavigate={navigatePath} />;
   if (browserPath === "/legal/terms-draft")
     return <LegalDraft type="terms" onBack={() => navigatePath("/register/company")} />;
   if (browserPath === "/legal/privacy-draft")
     return <LegalDraft type="privacy" onBack={() => navigatePath("/register/company")} />;
+  if (!session && browserPath === "/") {
+    return (
+      <Suspense
+        fallback={
+          <div className="auth-loading">
+            <div className="wf-loading-card">
+              <WarehouseLoader />
+            </div>
+          </div>
+        }
+      >
+        <LandingPage onNavigate={navigatePath} />
+      </Suspense>
+    );
+  }
   if (!session)
     return (
       <AuthPage
@@ -585,7 +610,6 @@ function App() {
         fallback={
           <div className="auth-loading">
             <div className="wf-loading-card">
-              <BrandLogo variant="full" surface="dark" size="lg" />
               <p>Loading Super Admin console…</p>
             </div>
           </div>
@@ -599,8 +623,7 @@ function App() {
     return (
       <div className="auth-loading">
         <div className="wf-loading-card">
-          <BrandLogo variant="full" surface="dark" size="lg" />
-          <p>Loading your company access…</p>
+          <WarehouseLoader />
         </div>
       </div>
     );
@@ -686,7 +709,7 @@ function App() {
   };
 
   return (
-    <div className={`app-layout ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
+    <div className={`app-layout ${sidebarCollapsed ? "sidebar-is-collapsed" : ""} ${activePage === "Dashboard" ? "wf-dashboard-active" : ""}`}>
       {mobileMenuOpen && (
         <div
           className="wf-mobile-backdrop"
@@ -1078,6 +1101,7 @@ function App() {
             key={`team:${activeCompanyId}`}
             companyId={activeCompanyId}
             permissionCatalog={effectivePermissions}
+            onUpgrade={() => navigatePath("/plans")}
           />
         ) : activePage === "Products" ? (
           <Products
@@ -1101,9 +1125,10 @@ function App() {
             key={`purchase-orders:${activeCompanyId}:${activeWarehouseId}`}
             permissions={effectivePermissions}
           />
-        ) : activePage === "Orders" ? (
+        ) : activePage === "Orders" || activePage === "Customers" ? (
           <Orders
-            key={`orders:${activeCompanyId}:${activeWarehouseId}`}
+            key={`${activePage.toLowerCase()}:${activeCompanyId}:${activeWarehouseId}`}
+            initialTab={activePage === "Customers" ? "customers" : "orders"}
             permissions={effectivePermissions}
           />
         ) : activePage === "Settings" ? (

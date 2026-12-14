@@ -277,6 +277,9 @@ function CompanyManagement() {
   const [reviewStatus, setReviewStatus] = useState('all');
   const [application, setApplication] = useState(null);
   const [loadingApplication, setLoadingApplication] = useState(false);
+  const [applicationError, setApplicationError] = useState('');
+  const [activationMode, setActivationMode] = useState(false);
+  const [confirmRejection, setConfirmRejection] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -308,6 +311,8 @@ function CompanyManagement() {
       const { data } = await api.post(`/admin/companies/${selectedCompany.id}/activate`, { reason });
       setNotice(data.message || `${selectedCompany.name} was activated.`);
       setSelectedCompany(null);
+      setApplication(null);
+      setActivationMode(false);
       setReason('');
       await load();
     } catch (requestError) {
@@ -319,35 +324,51 @@ function CompanyManagement() {
 
   const openApplication = async (company) => {
     setError('');
+    setApplicationError('');
     setNotice('');
     setReason('');
     setApplication(null);
+    setActivationMode(false);
+    setConfirmRejection(false);
     setSelectedCompany(company);
     setLoadingApplication(true);
     try {
-      const { data } = await api.get(`/admin/companies/${company.id}/registration`);
-      setApplication(data.data);
+      const response = await api.get(`/admin/companies/${company.id}/registration`);
+      const payload = response.data?.data || response.data;
+      if (!payload?.registration) {
+        throw new Error('The admin API response did not include the registration record.');
+      }
+      setApplication(payload);
     } catch (requestError) {
       setApplication(null);
-      setError(getApiError(requestError));
+      setApplicationError(getApiError(requestError));
     } finally {
       setLoadingApplication(false);
     }
   };
 
   const reviewApplication = async (statusValue) => {
-    if (!selectedCompany || !reason.trim()) return;
+    if (!selectedCompany) return;
+    const reviewReasons = {
+      under_review: 'Application marked under review by Super Admin.',
+      rejected: 'Application rejected by Super Admin.',
+      verified: 'Application information verified by Super Admin.',
+    };
+    const reviewReason = reason.trim() || reviewReasons[statusValue];
+    if (!reviewReason) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
       const { data } = await api.post(`/admin/companies/${selectedCompany.id}/registration/review`, {
         status: statusValue,
-        reason,
+        reason: reviewReason,
       });
       setNotice(data.message || `Application marked ${statusValue}.`);
       setSelectedCompany(null);
       setApplication(null);
+      setActivationMode(false);
+      setConfirmRejection(false);
       setReason('');
       await load();
     } catch (requestError) {
@@ -488,6 +509,7 @@ function CompanyManagement() {
                         onClick={() => {
                           setSelectedCompany(company);
                           setApplication(null);
+                          setActivationMode(true);
                           setReason('');
                           setError('');
                         }}
@@ -546,29 +568,30 @@ function CompanyManagement() {
       {selectedCompany && (
         <div
           className="sa-overlay"
-          onClick={() => !saving && (setSelectedCompany(null), setApplication(null))}
+          onClick={() => !saving && (setSelectedCompany(null), setApplication(null), setActivationMode(false))}
         >
           <form
             className="sa-modal"
             onClick={(event) => event.stopPropagation()}
-            onSubmit={
-              application
-                ? (event) => {
-                    event.preventDefault();
-                    reviewApplication('under_review');
-                  }
-                : selectedCompany.registration
-                  ? (event) => event.preventDefault()
-                  : activate
-            }
+            onSubmit={activationMode ? activate : (event) => event.preventDefault()}
           >
             <div className="sa-modal-heading">
               <div>
-                <h2>{application ? 'Review company application' : 'Activate company?'}</h2>
+                <h2>
+                  {activationMode
+                    ? 'Activate company?'
+                    : selectedCompany.registration
+                      ? application
+                        ? 'Review company application'
+                        : loadingApplication
+                          ? 'Loading company application'
+                          : 'Application details unavailable'
+                      : 'Activate company?'}
+                </h2>
                 <p>
-                  {application
-                    ? 'Review the submitted details. Verification and activation are separate audited steps.'
-                    : 'Activation lets this company’s existing active Company Admin select its workspace.'}
+                  {activationMode || !selectedCompany.registration
+                    ? 'Activation lets this company’s existing active Company Admin select its workspace.'
+                    : 'Private application details are required before this application can be reviewed.'}
                 </p>
               </div>
               <button
@@ -578,31 +601,39 @@ function CompanyManagement() {
                 onClick={() => {
                   setSelectedCompany(null);
                   setApplication(null);
+                  setActivationMode(false);
                 }}
               >
                 <X size={18} />
               </button>
             </div>
 
-            {selectedCompany.registration && !application && (
+            {selectedCompany.registration && !application && !activationMode && (
               <>
-                <p>
-                  {loadingApplication
-                    ? 'Loading application details…'
-                    : 'Could not load the private application details.'}
-                </p>
-                {error && (
+                {loadingApplication ? (
+                  <p role="status">Loading application details…</p>
+                ) : (
                   <div className="sa-error" role="alert">
-                    {error}
+                    {applicationError || 'Could not load the private application details.'}
                   </div>
                 )}
                 <div className="sa-modal-actions">
+                  {!loadingApplication && (
+                    <button
+                      type="button"
+                      className="sa-secondary"
+                      onClick={() => openApplication(selectedCompany)}
+                    >
+                      Retry
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="sa-secondary"
                     onClick={() => {
                       setSelectedCompany(null);
-                      setError('');
+                      setApplicationError('');
+                      setActivationMode(false);
                     }}
                   >
                     Close
@@ -611,7 +642,7 @@ function CompanyManagement() {
               </>
             )}
 
-            {application && (
+            {application && !activationMode && (
               <>
                 <div className="sa-company-review">
                   <strong>
@@ -684,27 +715,34 @@ function CompanyManagement() {
                     onClick={() => {
                       setSelectedCompany(null);
                       setApplication(null);
+                      setActivationMode(false);
                     }}
                   >
                     Close
                   </button>
-                  <button
+                  {!confirmRejection ? <button
                     type="button"
                     className="sa-secondary"
                     disabled={
                       saving ||
-                      !reason.trim() ||
                       !['pending', 'under_review'].includes(application.registration.status)
                     }
-                    onClick={() => reviewApplication('rejected')}
+                    onClick={() => {
+                      setError('');
+                      setConfirmRejection(true);
+                    }}
                   >
                     Reject
-                  </button>
+                  </button> : <>
+                    <span role="alert" className="sa-rejection-confirm">Reject this application? This cannot be undone.</span>
+                    <button type="button" className="sa-secondary" disabled={saving} onClick={() => setConfirmRejection(false)}>No</button>
+                    <button type="button" className="sa-danger" disabled={saving} onClick={() => reviewApplication('rejected')}>Yes, reject</button>
+                  </>}
                   <button
                     type="button"
                     className="sa-secondary"
                     disabled={
-                      saving || !reason.trim() || application.registration.status !== 'pending'
+                      saving || application.registration.status !== 'pending'
                     }
                     onClick={() => reviewApplication('under_review')}
                   >
@@ -729,8 +767,9 @@ function CompanyManagement() {
                       saving || !reason.trim() || application.registration.status !== 'verified'
                     }
                     onClick={() => {
-                      setSelectedCompany(selectedCompany);
-                      setApplication(null);
+                      setActivationMode(true);
+                      setReason('');
+                      setError('');
                     }}
                   >
                     Continue to activation
@@ -739,7 +778,7 @@ function CompanyManagement() {
               </>
             )}
 
-            {!application && !selectedCompany.registration && (
+            {(activationMode || (!application && !selectedCompany.registration)) && (
               <>
                 <div className="sa-company-review">
                   <strong>{selectedCompany.name}</strong>
@@ -770,7 +809,11 @@ function CompanyManagement() {
                     type="button"
                     className="sa-secondary"
                     disabled={saving}
-                    onClick={() => setSelectedCompany(null)}
+                    onClick={() => {
+                      setSelectedCompany(null);
+                      setApplication(null);
+                      setActivationMode(false);
+                    }}
                   >
                     Cancel
                   </button>

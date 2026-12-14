@@ -13,6 +13,7 @@ const SubscriptionSchema = new mongoose.Schema({
   billingAmountPaise: { type: Number, min: 1, default: null },
   razorpayOrderId: { type: String, default: null },
   razorpayPaymentId: { type: String, default: null },
+  couponRedemptionId: { type: mongoose.Schema.Types.ObjectId, default: null },
   cancelAtPeriodEnd: { type: Boolean, default: false },
   canceledAt: { type: Date, default: null },
   readOnlyUntil: { type: Date, default: null },

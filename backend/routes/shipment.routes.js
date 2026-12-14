@@ -8,9 +8,13 @@ const router = express.Router();
 
 router.get('/', asyncHandler(async (req, res) => {
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 200);
-  const data = await Shipment.find(req.query.status ? { status: String(req.query.status) } : {})
-    .sort({ dispatchedAt: -1 }).limit(limit).lean().exec();
-  res.json({ success: true, data });
+  const filter = req.query.status ? { status: String(req.query.status) } : {};
+  const [data, count] = await Promise.all([
+    Shipment.find(filter)
+      .sort({ dispatchedAt: -1 }).limit(limit).lean().exec(),
+    Shipment.countDocuments(filter)
+  ]);
+  res.json({ success: true, count, data });
 }));
 
 router.get('/:id', asyncHandler(async (req, res) => {

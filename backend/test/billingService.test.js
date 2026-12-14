@@ -4,9 +4,9 @@ const { getTestConfig, isTestCheckoutConfigured, publicPlanCatalog, validCheckou
 describe('billing catalog and Test Mode guard', () => {
   test('exposes the approved monthly prices and draft entitlement caps', () => {
     expect(publicPlanCatalog()).toEqual([
-      { id: 'pilot', name: 'Pilot', amountPaise: 99900, amountRupees: 999, currency: 'INR', interval: 'monthly', limits: { seats: 3, warehouses: 1, skus: 1000, orders: 500 } },
-      { id: 'team', name: 'Team', amountPaise: 299900, amountRupees: 2999, currency: 'INR', interval: 'monthly', limits: { seats: 10, warehouses: 3, skus: 10000, orders: 5000 } },
-      { id: 'business', name: 'Business', amountPaise: 699900, amountRupees: 6999, currency: 'INR', interval: 'monthly', limits: { seats: 25, warehouses: 10, skus: 50000, orders: 25000 } }
+      { id: 'pilot', name: 'Pilot', amountPaise: 99900, amountRupees: 999, currency: 'INR', interval: 'monthly', limits: { seats: 3, warehouses: 1, skus: 1000, orders: 500 }, features: ['Core warehouse workflows', 'Inventory and order tracking'] },
+      { id: 'team', name: 'Team', amountPaise: 299900, amountRupees: 2999, currency: 'INR', interval: 'monthly', limits: { seats: 10, warehouses: 3, skus: 10000, orders: 5000 }, features: ['Core warehouse workflows', 'Inventory and order tracking', 'Multi-warehouse operations'] },
+      { id: 'business', name: 'Business', amountPaise: 699900, amountRupees: 6999, currency: 'INR', interval: 'monthly', limits: { seats: 25, warehouses: 10, skus: 50000, orders: 25000 }, features: ['Core warehouse workflows', 'Inventory and order tracking', 'Multi-warehouse operations', 'Expanded team and volume limits'] }
     ]);
   });
 
